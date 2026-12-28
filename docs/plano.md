@@ -61,6 +61,10 @@ computador; a versão web não oferece o socket local.
 - **Atualizações e perfis de desempenho ficam em teste até o jogo abrir.** O sinal é o som do jogo iniciar, a última parte antes do menu. Se ele fecha antes disso, a mudança é desfeita sozinha, exceto quando a causa é memória, driver, disco ou argumento do Java. Se fecha depois, desfazer é só uma opção.
 - **Um modpack que troca o Minecraft nunca vem marcado para atualizar**, porque os mundos podem não abrir na versão anterior.
 - **Os perfis de desempenho instalam os mesmos mods e só diferem no vídeo.** Sem loader, o Fabric entra junto. Um mod que faz o mesmo trabalho de outro já instalado é pulado (`performance.rs`).
+- **Amigos se conectam direto, pelo [iroh](https://github.com/n0-computer/iroh), sem mod e sem servidor nosso.** O launcher lê no log a porta do mundo aberto para LAN e leva a conexão até o computador do amigo. A entrada pela internet do próprio Minecraft foi retirada antes da 26.2 final, então isto vale para todas as versões.
+- **O código de amigo é uma chave pública**, guardada em `friends.json`. O nome e a skin são informados pelo outro lado, sem verificação; quem confirma a identidade é o código. O Minecraft ainda exige conta original para entrar no mundo.
+- **O recurso começa desativado**, porque mostra o IP aos amigos e usa os servidores públicos do iroh. Esses servidores têm limite de velocidade e são indicados para testes. Com muitos usuários, será preciso ter um retransmissor próprio.
+- **Mods de um amigo são identificados pelo hash.** O que está no Modrinth é baixado de lá; o resto só vem do computador dele depois que a pessoa vê a lista. Configurações não são copiadas, porque podem guardar senhas. Por isso, modpacks que dependem de scripts (KubeJS, CraftTweaker) devem ser instalados pelos dois.
 
 ## Teste sem conta
 

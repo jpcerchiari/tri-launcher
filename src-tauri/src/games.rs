@@ -15,6 +15,7 @@ use launcher_core::{
     crash::{self, Exit, Fix, Problem},
     discord,
     download::{Check, Progress},
+    friends,
     install::{Installed, Stage, install, manifest},
     instances::Instance,
     launch::{Options, Session, launch},
@@ -221,6 +222,15 @@ pub fn play(app: &AppHandle, id: String, join: Option<Join>) {
         state
             .instances
             .first_run(&mut instance, &installed, &config)?;
+        // O túnel dura até o jogo fechar.
+        let (join, _tunnel) = match join {
+            Some(Join::Friend(friend)) => {
+                let tunnel = state.friends.join(&friend).await?;
+                let address = format!("127.0.0.1:{}", tunnel.port);
+                (Some(Join::Server(address)), Some(tunnel))
+            }
+            join => (join, None),
+        };
         play_installed(&app, &instance, &installed, &session, join, stop).await
     });
 }
@@ -372,6 +382,7 @@ async fn play_installed(
         LogParser::new(session)
     })
     .await;
+    state.friends.unhost(id).await;
     // Não conta o tempo com o computador suspenso.
     state.instances.add_played(id, clock.elapsed())?;
     let Some(status) = ended else {
@@ -639,6 +650,28 @@ async fn terminate(child: &mut Child, group: bool) -> std::io::Result<ExitStatus
     child.wait().await
 }
 
+/// Conta aos amigos quando um mundo abre para LAN ou fecha.
+fn follow_world(app: &AppHandle, id: &str, line: &str) {
+    let port = friends::lan_port(line);
+    if port.is_none() && !friends::world_closed(line) || !app.state::<AppState>().friends.enabled()
+    {
+        return;
+    }
+    let (app, id) = (app.clone(), id.to_owned());
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let Some(port) = port else {
+            return state.friends.unhost(&id).await;
+        };
+        match state.content.hosted(&id, port).await {
+            // O jogo pode ter fechado enquanto os mods eram lidos.
+            Ok(hosted) if state.games.any_running_id(&id) => state.friends.host(hosted).await,
+            Ok(_) => {}
+            Err(e) => eprintln!("não foi possível mostrar o mundo aos amigos: {e}"),
+        }
+    });
+}
+
 fn pump(
     app: &AppHandle,
     id: &str,
@@ -666,6 +699,9 @@ fn pump(
                     && let Err(e) = places::mark_joined(&state.instances, &id, &address)
                 {
                     eprintln!("não foi possível anotar o servidor: {e}");
+                }
+                for line in &lines {
+                    follow_world(&app, &id, line);
                 }
                 let mut logs = state.games.logs.lock().unwrap();
                 let log = logs.entry(id.clone()).or_default();

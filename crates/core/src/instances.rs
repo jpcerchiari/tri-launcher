@@ -20,6 +20,16 @@ use crate::{
     screenshots::background,
 };
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Origin {
+    /// Código do amigo.
+    pub friend: String,
+    /// Identificador da instância no computador dele.
+    pub instance: String,
+    /// SHA-1 dos mods na última cópia.
+    pub mods: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Instance {
     /// Nome da pasta; não muda quando a instância é renomeada.
@@ -46,6 +56,9 @@ pub struct Instance {
     /// Último perfil de desempenho aplicado.
     #[serde(default)]
     pub performance: Option<Level>,
+    /// De qual instância de um amigo os mods foram copiados.
+    #[serde(default)]
+    pub origin: Option<Origin>,
     /// A config universal ainda será aplicada, na primeira abertura.
     #[serde(default)]
     pub new: bool,
@@ -119,6 +132,7 @@ impl Instances {
             background: None,
             biome: None,
             performance: None,
+            origin: None,
             new: true,
         };
         self.save(&instance)?;
@@ -198,6 +212,12 @@ impl Instances {
                         .map(|(key, value)| (key, Some(value)))
                         .collect()
                 })?;
+            }
+            if instance.origin.is_some() {
+                // As boas-vindas do jogo esperam um clique antes de entrar no
+                // mundo do amigo.
+                let seen = Some("false".to_owned());
+                config::edit(&game_dir, |_| vec![("onboardAccessibility".into(), seen)])?;
             }
             instance.new = false;
             self.save(instance)?;

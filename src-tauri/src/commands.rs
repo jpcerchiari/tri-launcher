@@ -4,9 +4,9 @@ use launcher_core::{
     accounts::AccountList,
     bedrock::{self, Bedrock, Imported},
     config::GameConfig,
-    content::{Level, Plan, Shared, State as ContentState, Update as ContentUpdate},
+    content::{Entry, Level, Plan, Shared, State as ContentState, Update as ContentUpdate},
     crash::{Fix, Problem},
-    files,
+    files, friends,
     install::manifest,
     instances::Instance,
     loaders::{self, Kind, Loader, LoaderVersion},
@@ -63,6 +63,7 @@ pub struct Snapshot {
     errors: HashMap<String, String>,
     problems: HashMap<String, Vec<Problem>>,
     version: &'static str,
+    friends: friends::View,
     /// Builds locais não se atualizam.
     can_update: bool,
     update: Update,
@@ -89,6 +90,7 @@ pub fn snapshot(state: State<'_, AppState>, updates: State<'_, Updates>) -> Repl
         errors: state.last_errors.lock().unwrap().clone(),
         problems: state.games.problems(),
         version: env!("CARGO_PKG_VERSION"),
+        friends: state.friends.view(),
         can_update: updates::enabled(),
         update: updates.state(),
     })
@@ -413,6 +415,75 @@ pub async fn share_instance(
     let shared = state.content.export(&id, path, configs).await;
     shared.map(Some).map_err(text)
 }
+
+#[tauri::command]
+pub async fn set_friends(state: State<'_, AppState>, enabled: bool) -> Reply<()> {
+    let done = if enabled {
+        state.friends.enable().await
+    } else {
+        state.friends.disable().await
+    };
+    done.map_err(text)
+}
+
+#[tauri::command]
+pub async fn add_friend(state: State<'_, AppState>, code: String) -> Reply<()> {
+    state.friends.add(&code).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn accept_friend(state: State<'_, AppState>, id: String) -> Reply<()> {
+    state.friends.accept(&id).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn remove_friend(state: State<'_, AppState>, id: String) -> Reply<()> {
+    state.friends.remove(&id).await.map_err(text)
+}
+
+/// Com o que dá para entrar no mundo do amigo.
+#[tauri::command]
+pub async fn friend_entry(state: State<'_, AppState>, id: String) -> Reply<Entry> {
+    let world = friend_world(&state, &id)?;
+    let entry = state.content.entry(&state.friends, &id, world).await;
+    entry.map_err(text)
+}
+
+fn friend_world(state: &AppState, id: &str) -> Reply<friends::World> {
+    let friends = state.friends.view().friends.into_iter();
+    friends
+        .filter(|friend| friend.id == id)
+        .find_map(|friend| friend.world)
+        .ok_or_else(|| "O mundo do amigo foi fechado.".to_owned())
+}
+
+/// Copia os mods do amigo para uma instância. `approved` são os que a pessoa
+/// aceitou receber do computador dele.
+#[tauri::command]
+pub async fn copy_friend(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    copied: Option<String>,
+    approved: Vec<String>,
+) -> Reply<String> {
+    let world = friend_world(&state, &id)?;
+    let _reservation = copied.map(|id| reserve(&app, &id)).transpose()?;
+    let config = state.config().map_err(text)?;
+    let send = games::reporter(&app, FRIEND);
+    let instance = state
+        .content
+        .copy_friend(&state.friends, &id, &world, &approved, &config, &|p| {
+            send("content", p)
+        })
+        .await
+        .map_err(text)?;
+    games::changed(&app);
+    Ok(instance.id)
+}
+
+/// Identificador do progresso de uma cópia; nunca é uma instância.
+const FRIEND: &str = "@friend";
 
 /// Identificador do progresso de uma importação; nunca é uma instância.
 const IMPORT: &str = "@import";

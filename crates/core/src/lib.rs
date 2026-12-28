@@ -10,6 +10,7 @@ pub mod discord;
 pub mod download;
 pub mod error;
 pub mod files;
+pub mod friends;
 pub mod install;
 pub mod instances;
 pub mod keys;

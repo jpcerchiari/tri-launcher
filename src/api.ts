@@ -104,9 +104,49 @@ export interface ContentUpdate {
   notes: { version: string; text: string }[];
 }
 
-/** Mundo (pasta) ou servidor (endereço) onde entrar ao abrir o jogo. */
+/** Mundo aberto para LAN por um amigo. */
+export interface FriendWorld {
+  id: string;
+  name: string;
+  minecraft: string;
+  loader: Loader | null;
+  mods: number;
+}
+
+export interface Friend {
+  id: string;
+  /** Vazio enquanto a pessoa não responde ou não tem conta. */
+  name: string;
+  uuid: string | null;
+  bond: "friend" | "sent" | "received";
+  online: boolean;
+  world: FriendWorld | null;
+}
+
+export interface FriendsView {
+  enabled: boolean;
+  /** O código que se passa aos amigos. */
+  code: string | null;
+  friends: Friend[];
+  /** Instância cujo mundo está aberto para os amigos. */
+  hosting: string | null;
+}
+
+/** Com o que dá para entrar no mundo de um amigo. */
+export interface FriendEntry {
+  world: FriendWorld;
+  /** A mais indicada primeiro. */
+  choices: { id: string; same: boolean }[];
+  /** Cópia já feita da instância dele, que seria atualizada. */
+  copied: string | null;
+  mods: number;
+  /** Mods que viriam do computador do amigo, e não do Modrinth. */
+  direct: string[];
+}
+
+/** Mundo (pasta), servidor (endereço) ou amigo onde entrar ao abrir o jogo. */
 export interface Join {
-  kind: "world" | "server";
+  kind: "world" | "server" | "friend";
   target: string;
 }
 
@@ -203,6 +243,7 @@ export interface Snapshot {
   problems: Record<string, Problem[]>;
   version: string;
   can_update: boolean;
+  friends: FriendsView;
   update: Update;
 }
 
@@ -327,6 +368,14 @@ export const setBackground = (id: string, file: string) =>
   invoke<void>("set_background", { id, file, biome: null });
 export const setBiome = (id: string, biome: string) =>
   invoke<void>("set_background", { id, file: null, biome });
+export const setFriends = (enabled: boolean) => invoke<void>("set_friends", { enabled });
+export const addFriend = (code: string) => invoke<void>("add_friend", { code });
+export const acceptFriend = (id: string) => invoke<void>("accept_friend", { id });
+export const removeFriend = (id: string) => invoke<void>("remove_friend", { id });
+export const friendEntry = (id: string) => invoke<FriendEntry>("friend_entry", { id });
+/** Copia os mods do amigo e devolve a instância. */
+export const copyFriend = (id: string, copied: string | null, approved: string[]) =>
+  invoke<string>("copy_friend", { id, copied, approved });
 export const fixProblem = (id: string, fix: Fix) => invoke<void>("fix_problem", { id, fix });
 export const stop = (id: string) => invoke<void>("stop", { id });
 export const readLog = (id: string) => invoke<string[]>("log", { id });

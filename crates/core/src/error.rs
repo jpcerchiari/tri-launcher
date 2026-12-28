@@ -48,6 +48,8 @@ pub enum Error {
     BedrockSetup(&'static str),
     #[error("{0}")]
     Update(&'static str),
+    #[error("{0}")]
+    Friends(&'static str),
     #[error("o arquivo não contém pacotes ou mundos do Bedrock")]
     NotBedrockContent,
     #[error("o arquivo excede o tamanho permitido")]

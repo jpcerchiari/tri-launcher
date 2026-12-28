@@ -13,7 +13,7 @@ use sha1::{Digest, Sha1};
 use sha2::Sha512;
 use zip::write::SimpleFileOptions;
 
-use super::{Content, Report, State};
+use super::{Content, Item, Report, State};
 use crate::{
     Error, Result,
     config::GameConfig,
@@ -45,11 +45,11 @@ pub struct Shared {
     pub copied: usize,
 }
 
-struct LocalFile {
-    path: String,
-    sha1: String,
+pub(super) struct LocalFile {
+    pub path: String,
+    pub sha1: String,
     sha512: String,
-    size: u64,
+    pub size: u64,
 }
 
 impl Content {
@@ -59,7 +59,7 @@ impl Content {
         let instance = self.instances.get(id)?;
         let game_dir = self.instances.game_dir(id)?;
         let dir = game_dir.clone();
-        let files = blocking(move || scan(&dir)).await?;
+        let files = blocking(move || scan(&dir, &CONTENT)).await?;
         let hashes: Vec<String> = files.iter().map(|file| file.sha1.clone()).collect();
         let known = self.api.versions_of(&hashes).await?;
 
@@ -97,19 +97,12 @@ impl Content {
         Ok(shared)
     }
 
-    /// Cria uma instância com o que veio em um `.mrpack`.
-    pub async fn import(
-        &self,
-        archive: PathBuf,
-        config: &GameConfig,
-        report: Report<'_>,
-    ) -> Result<Instance> {
-        let (name, target, mut items) = self.fetch(&archive, report).await?;
-        // Com o projeto conhecido, cada item pode ser atualizado depois.
+    /// Completa os itens que estão no Modrinth, para poderem ser atualizados.
+    pub(super) async fn identify(&self, items: &mut [Item]) -> Result<()> {
         let hashes: Vec<String> = items.iter().map(|item| item.sha1.clone()).collect();
         let versions = self.api.versions_of(&hashes).await?;
         let details = self.api.details(&hashes).await?;
-        for item in &mut items {
+        for item in items {
             let (Some(version), Some(project)) =
                 (versions.get(&item.sha1), details.get(&item.sha1))
             else {
@@ -121,6 +114,18 @@ impl Content {
             item.version = Some(version.id.clone());
             item.version_number.clone_from(&version.version_number);
         }
+        Ok(())
+    }
+
+    /// Cria uma instância com o que veio em um `.mrpack`.
+    pub async fn import(
+        &self,
+        archive: PathBuf,
+        config: &GameConfig,
+        report: Report<'_>,
+    ) -> Result<Instance> {
+        let (name, target, mut items) = self.fetch(&archive, report).await?;
+        self.identify(&mut items).await?;
         let name = match name.trim() {
             "" => target.minecraft.clone(),
             name => name.chars().take(80).collect(),
@@ -129,7 +134,7 @@ impl Content {
             .instances
             .create(&name, &target.minecraft, target.loader, config)?;
         let state = State { pack: None, items };
-        self.fill(&instance, state, archive).await?;
+        self.fill(&instance, state, Some(archive)).await?;
         self.instances.get(&instance.id)
     }
 }
@@ -152,10 +157,10 @@ fn index(instance: &Instance, files: &[serde_json::Value]) -> Vec<u8> {
     serde_json::to_vec_pretty(&index).expect("o índice sempre vira JSON")
 }
 
-/// Mods, resource packs e shaders da instância, em uma ordem fixa.
-fn scan(game_dir: &Path) -> Result<Vec<LocalFile>> {
+/// Arquivos das pastas pedidas, em uma ordem fixa.
+pub(super) fn scan(game_dir: &Path, folders: &[&str]) -> Result<Vec<LocalFile>> {
     let mut paths = Vec::new();
-    for folder in CONTENT {
+    for folder in folders {
         walk(game_dir, folder, &mut paths)?;
     }
     paths
@@ -270,7 +275,7 @@ mod tests {
             files::write(&game.join(path), text.as_bytes()).unwrap();
         }
         std::os::unix::fs::symlink(dir.path(), game.join("config/fora")).unwrap();
-        let found = scan(&game).unwrap();
+        let found = scan(&game, &CONTENT).unwrap();
         let paths: Vec<_> = found.iter().map(|file| file.path.as_str()).collect();
         assert_eq!(paths, ["mods/a.jar", "mods/sub/b.jar"]);
         assert_eq!(found[0].sha1, "86f7e437faa5a7fce15d1ddcb9eaeaea377667b8");
@@ -294,6 +299,7 @@ mod tests {
             background: None,
             biome: None,
             performance: None,
+            origin: None,
             new: false,
         };
         let target = dir.path().join("a.mrpack");

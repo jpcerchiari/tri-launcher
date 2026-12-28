@@ -36,6 +36,9 @@ pub enum Join {
     World(String),
     /// Endereço como a pessoa escreveu.
     Server(String),
+    /// Código do amigo com o mundo aberto. Vira um servidor local antes de o
+    /// jogo abrir.
+    Friend(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -78,7 +81,7 @@ pub fn recent(instances: &Instances, paths: &Paths, count: usize) -> Result<Vec<
     sort(&mut all);
     let mut seen = HashSet::new();
     all.retain(|place| match &place.join {
-        Join::World(_) => true,
+        Join::World(_) | Join::Friend(_) => true,
         Join::Server(address) => seen.insert(split_address(address)),
     });
     // Metade do espaço é dos servidores, que só têm data depois da primeira

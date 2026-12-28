@@ -9,7 +9,7 @@ import {
   versions,
 } from "./api";
 import { loaderGlyphs } from "./glyphs";
-import { loaderNames } from "./pages/Instances";
+import { loaderNames } from "./names";
 import { Scene } from "./Scene";
 import { type BiomeName, biomeNames, biomeOf, biomes } from "./scene";
 import { Button, PickCard, Studio, Tabs, inputClass } from "./ui";

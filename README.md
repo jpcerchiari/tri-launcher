@@ -15,6 +15,9 @@ installs mods and modpacks from Modrinth.
 - **Game files:** downloaded from Mojang's official servers, never redistributed.
 - **Privacy:** there is no backend server and no data collection. The optional Discord activity
   shows the running instance on the player's profile.
+- **Friends:** optional and off by default. Friends join a world opened to LAN through an encrypted
+  peer-to-peer connection ([iroh](https://github.com/n0-computer/iroh)), which reveals the player's
+  IP address to them. Minecraft still checks each player's account.
 - **Bedrock Edition:** installed and opened by a separate project,
   [BedrockOnLinux](https://github.com/Wyze3306/BedrockOnLinux).
 

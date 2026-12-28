@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 import {
+  type Friend,
   type Join,
   type Place,
   type Players,
+  type Progress,
   type Snapshot,
   listPlaces,
   pingServer,
   play,
 } from "./api";
+import { JoinFriend, describeWorld, nameOf } from "./JoinFriend";
+import { useSkin } from "./skins";
 import { Button } from "./ui";
 import type { Run } from "./useLauncher";
 
@@ -105,21 +109,81 @@ function blocked(data: Snapshot, place: Place) {
   return undefined;
 }
 
+const cardClass =
+  "flex w-full items-center gap-3 rounded-lg border bg-[#07090c]/60 p-2 text-left text-white transition enabled:hover:border-white/50 enabled:active:scale-[0.98]";
+
+/** Rosto da skin, recortado da textura de 64 pixels. */
+function Face({ uuid }: { uuid: string | null }) {
+  const skin = useSkin(uuid)?.skin;
+  if (!skin) return <Icon kind="friend" src={null} />;
+  return (
+    <span
+      aria-hidden="true"
+      className="size-10 shrink-0 rounded-md [image-rendering:pixelated]"
+      style={{ background: `url(${skin}) -40px -40px / 320px auto` }}
+    />
+  );
+}
+
+/** Mundo aberto por um amigo, em destaque na página inicial. */
+function FriendCard(props: { friend: Friend; data: Snapshot; run: Run; progress?: Progress }) {
+  const { friend } = props;
+  const [open, setOpen] = useState(false);
+  if (!friend.world) return null;
+  return (
+    <li className="min-w-0">
+      <button type="button" onClick={() => setOpen(true)} className={`${cardClass} border-accent`}>
+        <Face uuid={friend.uuid} />
+        <span className="min-w-0">
+          <span className="block truncate text-[13px] font-semibold">
+            Mundo de {nameOf(friend)}
+          </span>
+          <span className="block truncate text-xs text-white/65">
+            {describeWorld(friend.world).replace("Minecraft ", "")}
+          </span>
+        </span>
+      </button>
+      {open && (
+        <JoinFriend
+          friend={friend}
+          world={friend.world}
+          data={props.data}
+          run={props.run}
+          progress={props.progress}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </li>
+  );
+}
+
 /** Fileira da página inicial, para voltar ao jogo com um clique. */
 export function RecentPlaces(props: {
   data: Snapshot;
   run: Run;
+  /** Da cópia de uma instância de amigo. */
+  progress?: Progress;
   onSelect: (instance: string) => void;
 }) {
   const { data, run } = props;
   const places = usePlaces(null, data);
   const players = usePlayers(places);
-  if (!places?.length) return null;
+  const hosts = data.friends.friends.filter(({ world }) => world);
+  if (!places?.length && !hosts.length) return null;
   return (
     <section className="mb-7">
       <h2 className="mb-2.5 text-[13px] text-white/75">Acesso rápido</h2>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {places.map((place) => {
+        {hosts.map((friend) => (
+          <FriendCard
+            key={friend.id}
+            friend={friend}
+            data={data}
+            run={run}
+            progress={props.progress}
+          />
+        ))}
+        {(places ?? []).slice(0, Math.max(0, 4 - hosts.length)).map((place) => {
           const { join, name } = place;
           const reason = blocked(data, place);
           const instance = data.instances.find(({ id }) => id === place.instance)?.name;
@@ -140,7 +204,7 @@ export function RecentPlaces(props: {
                   props.onSelect(place.instance);
                   void run(play(place.instance, join));
                 }}
-                className="flex w-full items-center gap-3 rounded-lg border border-white/15 bg-[#07090c]/60 p-2 text-left text-white transition enabled:hover:border-white/50 enabled:active:scale-[0.98]"
+                className={`${cardClass} border-white/15`}
               >
                 <Icon kind={join.kind} src={(isServer && count?.icon) || place.icon} />
                 <span className="min-w-0">

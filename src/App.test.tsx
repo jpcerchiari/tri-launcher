@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import * as api from "./api";
@@ -67,6 +67,7 @@ const snapshot: api.Snapshot = {
   problems: {},
   version: "0.2.0",
   can_update: true,
+  friends: { enabled: false, code: null, friends: [], hosting: null },
   update: { state: "none" },
 };
 
@@ -525,4 +526,89 @@ test("traduz teclas e botões para os nomes do jogo", () => {
   expect(keyFromButton(1)).toBe("key.mouse.middle");
   expect(keyFromButton(3)).toBe("key.mouse.4");
   expect(keyLabel("key.keyboard.page.up")).toBe("Page Up");
+});
+
+const world: api.FriendWorld = {
+  id: "vila",
+  name: "Vila",
+  minecraft: "1.21.1",
+  loader: { kind: "fabric", version: "0.20" },
+  mods: 2,
+};
+const friend: api.Friend = {
+  id: "abcdef",
+  name: "Ana",
+  uuid: null,
+  bond: "friend",
+  online: true,
+  world,
+};
+
+test("aceita um pedido e adiciona um amigo pelo código", async () => {
+  const received = { ...friend, id: "leo", name: "Leo", bond: "received" as const, world: null };
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    friends: { enabled: true, code: "tri-meu", friends: [received], hosting: null },
+  });
+  vi.mocked(api.addFriend).mockResolvedValue();
+  render(<App />);
+  go("Amigos");
+  fireEvent.click(await screen.findByRole("button", { name: "Aceitar Leo" }));
+  expect(api.acceptFriend).toHaveBeenCalledWith("leo");
+  fireEvent.change(screen.getByLabelText("Código do amigo"), { target: { value: "tri-ana" } });
+  go("Adicionar");
+  await vi.waitFor(() => expect(api.addFriend).toHaveBeenCalledWith("tri-ana"));
+});
+
+test("entra no mundo do amigo só depois de mostrar os mods que vêm dele", async () => {
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    can_play: true,
+    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: null },
+  });
+  vi.mocked(api.friendEntry).mockResolvedValue({
+    world,
+    choices: [],
+    copied: null,
+    mods: 2,
+    direct: ["privado.jar"],
+  });
+  vi.mocked(api.copyFriend).mockResolvedValue("vila-2");
+  vi.mocked(api.play).mockResolvedValue();
+  render(<App />);
+  go("Amigos");
+  fireEvent.click(await screen.findByRole("button", { name: "Entrar" }));
+  expect(await screen.findByText("privado.jar")).toBeTruthy();
+  go("Aceitar mods e entrar");
+  await vi.waitFor(() =>
+    expect(api.play).toHaveBeenCalledWith("vila-2", { kind: "friend", target: "abcdef" }),
+  );
+  expect(api.copyFriend).toHaveBeenCalledWith("abcdef", null, ["privado.jar"]);
+});
+
+test("entra com a própria instância quando os mods são os mesmos", async () => {
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    can_play: true,
+    instances: [instance],
+    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: null },
+  });
+  vi.mocked(api.friendEntry).mockResolvedValue({
+    world,
+    choices: [{ id: "mundo", same: true }],
+    copied: null,
+    mods: 2,
+    direct: ["privado.jar"],
+  });
+  vi.mocked(api.play).mockResolvedValue();
+  render(<App />);
+  // O mundo do amigo também aparece na página inicial.
+  fireEvent.click(await screen.findByRole("button", { name: /Mundo de Ana/ }));
+  await screen.findByText("Mesmos mods");
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "Entrar" }));
+  await vi.waitFor(() =>
+    expect(api.play).toHaveBeenCalledWith("mundo", { kind: "friend", target: "abcdef" }),
+  );
+  expect(api.copyFriend).not.toHaveBeenCalled();
 });

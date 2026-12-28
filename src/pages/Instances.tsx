@@ -1,18 +1,11 @@
 import { useReducedMotion } from "motion/react";
 import { type ReactNode, useRef, useState } from "react";
-import {
-  type Instance,
-  type LoaderKind,
-  type Progress,
-  type Snapshot,
-  backgroundOf,
-  play,
-  stop,
-} from "../api";
+import { type Instance, type Progress, type Snapshot, backgroundOf, play, stop } from "../api";
 import { CreateInstance } from "../CreateInstance";
 import { Hero, HeroText, ProgressBar } from "../Hero";
 import { Player } from "../Player";
 import { RecentPlaces } from "../Places";
+import { describe } from "../names";
 import { CrashNotice } from "../Problems";
 import { Picture } from "../Scene";
 import { biomeFor } from "../scene";
@@ -29,17 +22,6 @@ const stages = {
   engine: "Baixando componentes do Bedrock",
   bedrock: "Instalando o Bedrock",
 };
-
-export const loaderNames: Record<LoaderKind, string> = {
-  fabric: "Fabric",
-  quilt: "Quilt",
-  neoforge: "NeoForge",
-  forge: "Forge",
-};
-
-export function describe({ version, loader }: Instance) {
-  return loader ? `${version}, ${loaderNames[loader.kind]} ${loader.version}` : version;
-}
 
 export function PlayButton(props: { data: Snapshot; id: string; run: Run; big?: boolean }) {
   const { data, id, run } = props;
@@ -210,7 +192,12 @@ export function Instances(props: {
                   </Button>
                 </div>
               </div>
-              <RecentPlaces data={data} run={run} onSelect={props.onSelect} />
+              <RecentPlaces
+                data={data}
+                run={run}
+                progress={props.progress["@friend"]}
+                onSelect={props.onSelect}
+              />
             </div>
             <ul className="grid shrink-0 grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-3 gap-y-4 pt-1 pb-8">
               {byRecent(data.instances).map((instance) => (

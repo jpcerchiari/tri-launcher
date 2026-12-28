@@ -8,6 +8,7 @@ import { TitleBar } from "./TitleBar";
 import {
   bedrockIcon,
   configIcon,
+  friendsIcon,
   galleryIcon,
   instancesIcon,
   modsIcon,
@@ -15,6 +16,7 @@ import {
 } from "./icons";
 import { BedrockPage } from "./pages/Bedrock";
 import { Explore } from "./pages/Explore";
+import { Friends } from "./pages/Friends";
 import { Gallery } from "./pages/Gallery";
 import { GameConfigPage } from "./pages/GameConfig";
 import { InstanceDetail } from "./pages/InstanceDetail";
@@ -29,6 +31,7 @@ const pages = [
   { id: "gallery", label: "Capturas de tela", short: "Capturas", icon: galleryIcon },
   { id: "config", label: "Configuração universal", short: "Config.", icon: configIcon },
   { id: "bedrock", label: "Bedrock", short: "Bedrock", icon: bedrockIcon },
+  { id: "friends", label: "Amigos", short: "Amigos", icon: friendsIcon },
   { id: "preferences", label: "Preferências", short: "Preferências", icon: preferencesIcon },
 ] as const;
 
@@ -49,7 +52,7 @@ export function App() {
   const { data, progress, error, dismissError, run, sound } = useLauncher();
   const openInstance = data?.instances.find(({ id }) => id === openId);
 
-  // Ctrl+1 a Ctrl+6 trocam de seção, Ctrl+F busca mods e Esc volta à lista.
+  // Ctrl+1 a Ctrl+7 trocam de seção, Ctrl+F busca mods e Esc volta à lista.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
@@ -74,6 +77,8 @@ export function App() {
   const selected =
     data?.instances.find(({ id }) => id === selectedId) ?? byRecent(data?.instances ?? [])[0];
   const home = page === "instances" && !openInstance;
+  /** Páginas em que a paisagem ocupa a janela toda. */
+  const scenic = home || page === "friends";
   const shown = openInstance ?? selected;
   const biome = page !== "instances" ? sections[page] : shown ? biomeFor(shown) : "floresta";
   useEffect(() => {
@@ -146,6 +151,8 @@ export function App() {
         return (
           <GameConfigPage initial={data.config} totalMemoryMb={data.total_memory_mb} run={run} />
         );
+      case "friends":
+        return <Friends data={data} run={run} progress={progress["@friend"]} />;
       case "bedrock":
         return <BedrockPage data={data} progress={progress["@bedrock"]} run={run} />;
       case "preferences":
@@ -157,12 +164,12 @@ export function App() {
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">
         <div className="relative flex h-full flex-col">
-          {home && data && (
+          {scenic && data && (
             <div className="absolute inset-0 overflow-hidden">
               <Backdrop
                 biome={biome}
-                seed={selected?.id ?? "tri"}
-                image={selected && backgroundOf(selected)}
+                seed={home ? (selected?.id ?? "tri") : "amigos"}
+                image={home && selected ? backgroundOf(selected) : undefined}
                 tile={26}
               />
               <div className="absolute inset-0 bg-linear-to-t from-[#07090c] via-[#07090c]/35 via-40% to-transparent" />
@@ -209,7 +216,7 @@ export function App() {
             </nav>
             <main
               ref={main}
-              className={`relative min-w-0 flex-1 ${home ? "px-8" : "overflow-y-auto rounded-tl-xl bg-panel p-8"}`}
+              className={`relative min-w-0 flex-1 ${scenic ? "px-8" : "overflow-y-auto rounded-tl-xl bg-panel p-8"}`}
             >
               <m.div
                 key={`${page} ${openInstance?.id ?? ""}`}

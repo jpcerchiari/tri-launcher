@@ -9,7 +9,7 @@ import {
   setPerformance,
 } from "./api";
 import { levelGlyphs } from "./glyphs";
-import { loaderNames } from "./pages/Instances";
+import { loaderNames } from "./names";
 import { Button, PickCard, Studio } from "./ui";
 import { working } from "./Updates";
 import { VideoPreview } from "./VideoPreview";

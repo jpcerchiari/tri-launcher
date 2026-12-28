@@ -28,9 +28,11 @@ use crate::{
     paths::{Paths, safe_join},
 };
 
+mod friend;
 pub mod performance;
 mod share;
 
+pub use friend::{Choice, Entry, print_of};
 pub use performance::{Level, Plan};
 pub use share::Shared;
 
@@ -459,14 +461,19 @@ impl Content {
             pack: Some(loaded.pack),
             items: loaded.items,
         };
-        self.fill(&instance, state, loaded.archive).await?;
+        self.fill(&instance, state, Some(loaded.archive)).await?;
         Ok(instance)
     }
 
     /// Põe o primeiro conteúdo em uma instância recém-criada.
-    async fn fill(&self, instance: &Instance, state: State, archive: PathBuf) -> Result<()> {
+    async fn fill(
+        &self,
+        instance: &Instance,
+        state: State,
+        archive: Option<PathBuf>,
+    ) -> Result<()> {
         let change = Change {
-            archive: Some(archive),
+            archive,
             ..Change::default()
         };
         self.commit(instance.clone(), State::default(), state, change)

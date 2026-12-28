@@ -23,7 +23,7 @@ const themes: { value: Theme; label: string; hint: string }[] = [
 ];
 
 const shortcuts: [keys: string[], label: string][] = [
-  [["Ctrl", "1 a 6"], "Alternar entre seções"],
+  [["Ctrl", "1 a 7"], "Alternar entre seções"],
   [["Ctrl", "F"], "Buscar mods e modpacks"],
   [["Esc"], "Voltar à lista de instâncias"],
 ];

@@ -16,3 +16,4 @@ tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 tokio = { version = "1", features = ["io-util", "macros", "process", "sync", "time"] }
 percent-encoding = "2.3.2"
+notify-rust = { version = "4.19.1", default-features = false, features = ["z-with-tokio"] }

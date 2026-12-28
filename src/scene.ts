@@ -146,6 +146,7 @@ export const sections = {
   config: "deserto",
   bedrock: "cerejeira",
   preferences: "neve",
+  friends: "nether",
 } satisfies Record<string, BiomeName>;
 
 export function hash(text: string) {

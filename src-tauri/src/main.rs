@@ -1,4 +1,5 @@
 mod commands;
+mod friends;
 mod games;
 mod images;
 mod tray;
@@ -20,6 +21,7 @@ use launcher_core::{
     content::Content,
     download::Downloader,
     files,
+    friends::Friends,
     instances::Instances,
     paths::Paths,
     settings::Settings,
@@ -39,6 +41,7 @@ pub struct AppState {
     instances: Instances,
     content: Content,
     managed: Managed,
+    friends: Friends,
     games: games::Games,
     settings_path: PathBuf,
     settings: Mutex<Settings>,
@@ -166,6 +169,12 @@ fn main() {
             commands::wear_cape,
             commands::ui_ready,
             commands::check_update,
+            commands::set_friends,
+            commands::add_friend,
+            commands::accept_friend,
+            commands::remove_friend,
+            commands::friend_entry,
+            commands::copy_friend,
             commands::restart,
             commands::open_release,
         ])
@@ -196,6 +205,7 @@ fn main() {
             let instances = Instances::new(paths.root.join("instances"));
             app.manage(AppState {
                 managed: Managed::new(&paths),
+                friends: friends::open(app.handle(), &config_dir)?,
                 skins: Skins::new(downloader.client().clone(), paths.root.join("skins")),
                 wardrobe: Wardrobe::new(paths.root.join("wardrobe")),
                 content: Content::new(&paths, downloader.clone(), instances.clone()),
@@ -213,6 +223,7 @@ fn main() {
             app.manage(updates::Updates::new()?);
             window::show(app.handle())?;
             updates::start(app.handle());
+            friends::start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

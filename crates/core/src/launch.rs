@@ -57,7 +57,8 @@ pub fn arguments(
     let (world, server) = match &options.join {
         Some(Join::World(folder)) => (folder.as_str(), ""),
         Some(Join::Server(address)) => ("", address.as_str()),
-        None => ("", ""),
+        // O túnel já virou um servidor.
+        Some(Join::Friend(_)) | None => ("", ""),
     };
     let mut features = Vec::new();
     if options.demo {
