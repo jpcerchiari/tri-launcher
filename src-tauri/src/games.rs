@@ -292,7 +292,9 @@ async fn play_installed(
     }
     Ok(match status {
         Ok(status) if status.success() || stopped_by_user => None,
-        Ok(_) => Some("O jogo fechou com erro. O motivo costuma estar no log da instância.".to_owned()),
+        Ok(_) => {
+            Some("O jogo fechou com erro. O motivo costuma estar no log da instância.".to_owned())
+        }
         Err(e) => Some(e.to_string()),
     })
 }
