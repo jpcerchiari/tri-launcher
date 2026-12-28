@@ -13,7 +13,7 @@ use crate::{
     error::IoContext,
     install::{Installed, blocking, link_or_copy},
     paths::Paths,
-    version::{Version, flatten},
+    version::flatten,
 };
 
 /// Dados da conta exigidos pelo jogo. `Debug` não mostra o token.
@@ -146,7 +146,8 @@ pub async fn launch(
     session: &Session,
     options: &Options,
 ) -> Result<Child> {
-    if needs_xrandr(&installed.version) && !in_path("xrandr") {
+    // O LWJGL 2 lê os monitores pelo `xrandr` e fecha sem ele.
+    if installed.version.uses_lwjgl2() && !in_path("xrandr") {
         return Err(Error::MissingXrandr);
     }
     let game_dir = &options.game_dir;
@@ -163,14 +164,6 @@ pub async fn launch(
         .stderr(Stdio::piped())
         .spawn()
         .at(&installed.java)
-}
-
-/// O LWJGL 2, usado até a 1.12, lê os monitores pelo `xrandr` e fecha sem ele.
-fn needs_xrandr(version: &Version) -> bool {
-    version
-        .libraries
-        .iter()
-        .any(|library| library.name.starts_with("org.lwjgl.lwjgl:lwjgl:"))
 }
 
 fn in_path(program: &str) -> bool {
@@ -219,6 +212,7 @@ fn substitute(template: &str, values: &HashMap<&str, String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::version::Version;
 
     fn build(version: &str, options: &Options) -> Vec<String> {
         let version: Version = serde_json::from_str(version).unwrap();

@@ -1,9 +1,11 @@
 //! Instala uma versão e abre o jogo no modo demo oficial, sem conta.
-//! Serve para testar a instalação: `cargo run --example demo -- 1.8.9 /tmp/dados`
+//! Serve para testar a instalação e a config universal, com agachar no Ctrl: `cargo run --example demo -- 1.8.9 /tmp/dados`
 
 use launcher_core::{
+    config::GameConfig,
     download::{Check, Downloader},
     install::{install, manifest},
+    instances::Instances,
     launch::{Options, Session, launch},
     logs::LogParser,
     paths::Paths,
@@ -18,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let paths = Paths::new(root);
     let downloader = Downloader::new()?;
-    let list = manifest(&downloader).await?;
+    let list = manifest(&downloader, &paths).await?;
     let entry = list
         .versions
         .iter()
@@ -28,6 +30,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let installed = install(&downloader, &paths, entry, Check::Size, &|_, _| {}).await?;
     eprintln!("instalado em {:.1?}", started.elapsed());
 
+    let config = GameConfig {
+        keys: [("key.sneak".into(), "key.keyboard.left.control".into())].into(),
+        language: Some("pt_br".into()),
+        memory_mb: Some(2048),
+        ..GameConfig::default()
+    };
+    let instances = Instances::new(paths.root.join("instances"));
+    let mut instance = instances.create(&id, &id, &config)?;
+    instances.first_run(&mut instance, &installed, &config)?;
+
     let session = Session {
         username: "Demo".into(),
         uuid: "00000000000000000000000000000000".into(),
@@ -35,8 +47,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         xuid: String::new(),
     };
     let options = Options {
-        game_dir: paths.root.join("demo").join(&id),
-        memory_mb: Some(2048),
+        game_dir: instances.game_dir(&instance.id)?,
+        memory_mb: instance.memory_mb,
         demo: true,
         ..Options::default()
     };

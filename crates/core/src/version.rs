@@ -2,23 +2,23 @@
 
 use std::collections::HashMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub const MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
     pub latest: Latest,
     pub versions: Vec<ManifestEntry>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Latest {
     pub release: String,
     pub snapshot: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ManifestEntry {
     pub id: String,
@@ -36,6 +36,8 @@ pub struct Version {
     #[serde(rename = "type", default)]
     pub kind: String,
     pub main_class: String,
+    #[serde(default)]
+    pub release_time: String,
     pub arguments: Option<Arguments>,
     /// Formato anterior à 1.13.
     pub minecraft_arguments: Option<String>,
@@ -214,6 +216,15 @@ pub fn flatten<'a>(args: &'a [Argument], features: &[&str]) -> Vec<&'a str> {
         }
     }
     out
+}
+
+impl Version {
+    /// O LWJGL 2 foi usado até a 1.12.
+    pub fn uses_lwjgl2(&self) -> bool {
+        self.libraries
+            .iter()
+            .any(|library| library.name.starts_with("org.lwjgl.lwjgl:lwjgl:"))
+    }
 }
 
 impl Library {

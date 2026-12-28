@@ -1,8 +1,13 @@
 //! Lógica do launcher, sem dependência da interface.
 
+pub mod accounts;
+pub mod config;
 pub mod download;
 pub mod error;
+mod files;
 pub mod install;
+pub mod instances;
+pub mod keys;
 pub mod launch;
 pub mod logs;
 pub mod paths;

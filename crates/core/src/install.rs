@@ -12,6 +12,7 @@ use crate::{
     Error, Result,
     download::{Check, Downloader, Job, Progress},
     error::IoContext,
+    files,
     paths::{Paths, safe_join},
     runtime,
     version::{AssetIndex, MANIFEST_URL, Manifest, ManifestEntry, RemoteFile, Version, allowed},
@@ -40,8 +41,27 @@ pub struct Installed {
     pub log_config: Option<PathBuf>,
 }
 
-pub async fn manifest(downloader: &Downloader) -> Result<Manifest> {
-    downloader.json(MANIFEST_URL).await
+impl Installed {
+    pub fn client_jar(&self) -> &Path {
+        self.classpath
+            .last()
+            .expect("o jogo é sempre o último item")
+    }
+}
+
+/// Lista de versões. Sem internet, usa a última lista baixada.
+pub async fn manifest(downloader: &Downloader, paths: &Paths) -> Result<Manifest> {
+    let cache = paths.root.join("versions/manifest.json");
+    match downloader.json::<Manifest>(MANIFEST_URL).await {
+        Ok(manifest) => {
+            files::write_json(&cache, &manifest)?;
+            Ok(manifest)
+        }
+        Err(error) => std::fs::read(&cache)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .ok_or(error),
+    }
 }
 
 pub async fn install(

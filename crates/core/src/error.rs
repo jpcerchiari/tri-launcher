@@ -36,6 +36,24 @@ pub enum Error {
     NoRuntime(String),
     #[error("esta versão do Minecraft precisa do programa xrandr; no Arch, instale xorg-xrandr")]
     MissingXrandr,
+    #[error("a instância não existe mais")]
+    UnknownInstance,
+    #[error("dê um nome à instância")]
+    EmptyName,
+    #[error("não foi possível mover para a lixeira: {0}")]
+    Trash(String),
+    #[error("não foi possível usar o chaveiro do sistema: {0}")]
+    Keyring(#[from] keyring::Error),
+    #[error("o login ainda não está configurado neste build")]
+    LoginUnavailable,
+    #[error("o código expirou; tente entrar de novo")]
+    LoginExpired,
+    #[error("o login foi recusado: {0}")]
+    LoginRefused(String),
+    #[error("a sessão expirou; entre de novo na conta")]
+    SessionExpired,
+    #[error("esta conta não tem o Minecraft Java")]
+    NoGame,
 }
 
 /// Anexa o caminho a erros de E/S, que sozinhos não dizem qual arquivo falhou.
