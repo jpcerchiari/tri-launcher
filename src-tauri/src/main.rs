@@ -159,6 +159,8 @@ fn main() {
             commands::set_outfit_slim,
             commands::remove_outfit,
             commands::wear_outfit,
+            commands::list_capes,
+            commands::wear_cape,
             commands::ui_ready,
             commands::check_update,
             commands::restart,

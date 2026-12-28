@@ -329,13 +329,13 @@ export const mysteryModel = () =>
   );
 
 /** Boneco de contas que ainda não escolheram uma skin. */
-export const plainModel = () =>
+export const plainModel = (cape: Image2D | null = null) =>
   createModel(
     paint({ head: "#c98f6b", body: "#2f7d6d", arms: "#c98f6b", legs: "#3a4163" }, FACE, {
       W: "#ffffff",
       B: "#2b4a8a",
       M: "#8a5443",
     }),
-    null,
+    cape,
     false,
   );

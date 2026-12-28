@@ -99,6 +99,17 @@ impl Skins {
         files::write_json(&self.path(uuid)?, &skin)
     }
 
+    /// Guarda a capa recém-aplicada.
+    pub fn replace_cape(&self, uuid: &str, image: Option<String>) -> Result<()> {
+        let mut skin = self.cached(uuid)?.unwrap_or_default();
+        skin.cape = image;
+        files::write_json(&self.path(uuid)?, &skin)
+    }
+
+    pub async fn cape(&self, url: &str) -> Result<Option<String>> {
+        self.image(secure(url)).await
+    }
+
     async fn image(&self, url: Option<String>) -> Result<Option<String>> {
         let Some(url) = url else { return Ok(None) };
         let response = self.client.get(url).send().await?.error_for_status()?;
@@ -121,6 +132,12 @@ fn identity(image: &str) -> Option<String> {
     Some(inspect(&png).ok()?.0)
 }
 
+/// Os endereços vêm em http; só o servidor de texturas é aceito, por https.
+fn secure(url: &str) -> Option<String> {
+    let url = reqwest::Url::parse(url).ok()?;
+    (url.host_str() == Some(TEXTURES)).then(|| format!("https://{TEXTURES}{}", url.path()))
+}
+
 fn textures(profile: &Value) -> Textures {
     let encoded = profile["properties"]
         .as_array()
@@ -132,11 +149,7 @@ fn textures(profile: &Value) -> Textures {
         .and_then(|value| BASE64_STANDARD.decode(value).ok())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default();
-    // Os endereços vêm em http; só o servidor de texturas é aceito, por https.
-    let url = |kind: &str| {
-        let url = reqwest::Url::parse(decoded["textures"][kind]["url"].as_str()?).ok()?;
-        (url.host_str() == Some(TEXTURES)).then(|| format!("https://{TEXTURES}{}", url.path()))
-    };
+    let url = |kind: &str| secure(decoded["textures"][kind]["url"].as_str()?);
     Textures {
         skin: url("SKIN"),
         cape: url("CAPE"),

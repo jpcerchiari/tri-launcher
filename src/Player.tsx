@@ -59,8 +59,8 @@ export function Face({ uuid }: { uuid: string }) {
 }
 
 export async function modelOf({ skin, cape, slim }: Omit<Skin, "id">) {
-  if (!skin) return plainModel();
-  return createModel(await load(skin), cape ? await load(cape) : null, slim);
+  const back = cape ? await load(cape) : null;
+  return skin ? createModel(await load(skin), back, slim) : plainModel(back);
 }
 
 export function useModel(uuid: string | null) {
@@ -72,7 +72,7 @@ export function useModel(uuid: string | null) {
     if (!skin) return;
     let open = true;
     modelOf(skin)
-      .catch(plainModel)
+      .catch(() => plainModel())
       .then((model) => open && setLoaded({ uuid, model }));
     return () => {
       open = false;
@@ -81,13 +81,19 @@ export function useModel(uuid: string | null) {
   return loaded?.uuid === uuid ? loaded.model : null;
 }
 
+const FRONT = -0.42;
+/** De costas, para mostrar a capa. */
+export const BACK = Math.PI - 0.42;
+
 /** Desenha o boneco; a cabeça segue o ponteiro e arrastar o gira. */
-function usePlayer(model: Model | null) {
+function usePlayer(model: Model | null, back: boolean) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const still = useReducedMotion();
-  const pose = useRef<Pose>({ yaw: -0.42, pitch: 0.1, headYaw: 0, headPitch: 0 });
+  const pose = useRef<Pose>({ yaw: FRONT, pitch: 0.1, headYaw: 0, headPitch: 0 });
   const goal = useRef<Pose>({ ...pose.current });
   const pointer = useRef<{ x: number; y: number } | null>(null);
+  /** De costas, a cabeça fica parada. */
+  const away = useRef(back);
   const wake = useRef(() => {});
 
   useEffect(() => {
@@ -99,7 +105,10 @@ function usePlayer(model: Model | null) {
 
     const aim = () => {
       const target = goal.current;
-      if (pointer.current) {
+      if (away.current) {
+        target.headYaw = 0;
+        target.headPitch = 0;
+      } else if (pointer.current) {
         const area = element.getBoundingClientRect();
         const head = headOffset(pose.current, scale());
         const dx = pointer.current.x - (area.left + area.width / 2 + head.x);
@@ -158,6 +167,12 @@ function usePlayer(model: Model | null) {
     };
   }, [model, still]);
 
+  useEffect(() => {
+    away.current = back;
+    goal.current.yaw = back ? BACK : FRONT;
+    wake.current();
+  }, [back]);
+
   const rotate = (dx: number, dy: number) => {
     goal.current.yaw += dx * 0.011;
     goal.current.pitch = clamp(goal.current.pitch + dy * 0.008, 0.6);
@@ -170,10 +185,11 @@ function usePlayer(model: Model | null) {
 export function Stage(props: {
   model: Model | null;
   label: string;
+  back?: boolean;
   className?: string;
   onClick?: () => void;
 }) {
-  const { canvas, rotate } = usePlayer(props.model);
+  const { canvas, rotate } = usePlayer(props.model, props.back ?? false);
   const drag = useRef<{ x: number; y: number; far: boolean } | null>(null);
   const dragged = useRef(false);
 

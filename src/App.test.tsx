@@ -413,6 +413,32 @@ test("aplica uma skin guardada na conta", async () => {
   expect(api.wearOutfit).toHaveBeenCalledWith("s1");
 });
 
+test("troca a capa e o modelo da skin", async () => {
+  const cape = { id: "c1", name: "Migrator", active: true, image: "data:image/png;base64,AA" };
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    accounts: { accounts: [{ uuid: "u2", username: "Fulana" }], active: "u2" },
+  });
+  vi.mocked(api.readSkin).mockResolvedValue({ skin: null, cape: null, slim: false, id: null });
+  vi.mocked(api.listOutfits).mockResolvedValue([
+    { id: "s1", name: "Terno", slim: true, image: "data:image/png;base64,AA" },
+  ]);
+  vi.mocked(api.listCapes).mockResolvedValue([cape]);
+  vi.mocked(api.wearCape).mockResolvedValue();
+  vi.mocked(api.setOutfitSlim).mockResolvedValue();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Skins" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Terno" }));
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Slim" }).checked).toBe(true);
+  fireEvent.click(screen.getByRole("radio", { name: "Clássico" }));
+  expect(api.setOutfitSlim).toHaveBeenCalledWith("s1", false);
+  fireEvent.click(screen.getByRole("tab", { name: "Capas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sem capa" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remover capa" }));
+  expect(await screen.findByText("Capa removida.")).toBeTruthy();
+  expect(api.wearCape).toHaveBeenCalledWith(null);
+});
+
 test("traduz teclas e botões para os nomes do jogo", () => {
   expect(keyFromCode("ControlLeft")).toBe("key.keyboard.left.control");
   expect(keyFromCode("Digit1")).toBe("key.keyboard.1");

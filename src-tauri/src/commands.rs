@@ -671,6 +671,46 @@ pub async fn wear_outfit(state: State<'_, AppState>, id: String) -> Reply<()> {
     state.skins.replace(&uuid, image, outfit.slim).map_err(text)
 }
 
+#[derive(Serialize)]
+pub struct CapeView {
+    id: String,
+    name: String,
+    active: bool,
+    image: String,
+}
+
+/// Capas que a conta ativa possui.
+#[tauri::command]
+pub async fn list_capes(state: State<'_, AppState>) -> Reply<Vec<CapeView>> {
+    let mut capes = Vec::new();
+    for cape in state.accounts.capes().await.map_err(text)? {
+        if let Some(image) = state.skins.cape(&cape.url).await.map_err(text)? {
+            capes.push(CapeView {
+                active: cape.active(),
+                id: cape.id,
+                name: cape.alias,
+                image,
+            });
+        }
+    }
+    Ok(capes)
+}
+
+/// Aplica uma capa na conta ativa ou, sem `id`, remove a atual.
+#[tauri::command]
+pub async fn wear_cape(
+    state: State<'_, AppState>,
+    id: Option<String>,
+    image: Option<String>,
+) -> Reply<()> {
+    let uuid = state
+        .accounts
+        .wear_cape(id.as_deref())
+        .await
+        .map_err(text)?;
+    state.skins.replace_cape(&uuid, image).map_err(text)
+}
+
 #[tauri::command]
 pub async fn remove_account(app: AppHandle, state: State<'_, AppState>, uuid: String) -> Reply<()> {
     state.accounts.remove(&uuid).await.map_err(text)?;

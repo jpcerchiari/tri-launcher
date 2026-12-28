@@ -6,9 +6,8 @@ const none: Skin = { skin: null, cape: null, slim: false, id: null };
 const recent = new Map<string, { skin: Skin; at: number }>();
 
 /** Mostra na hora uma skin recém-aplicada em toda a interface. */
-export function wore(uuid: string, change: Pick<Skin, "skin" | "slim" | "id">) {
-  const cape = recent.get(uuid)?.skin.cape ?? null;
-  recent.set(uuid, { skin: { cape, ...change }, at: Date.now() });
+export function wore(uuid: string, skin: Skin) {
+  recent.set(uuid, { skin, at: Date.now() });
   window.dispatchEvent(new Event("skin"));
 }
 

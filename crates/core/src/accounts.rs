@@ -6,7 +6,7 @@ use std::{
 };
 
 use reqwest::{
-    StatusCode,
+    Method, RequestBuilder, StatusCode,
     multipart::{Form, Part},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -211,31 +211,62 @@ impl Accounts {
 
     /// Troca a skin da conta ativa e devolve o ID dela.
     pub async fn upload_skin(&self, png: Vec<u8>, slim: bool) -> Result<String> {
-        let session = self.session().await?.ok_or(Error::SessionExpired)?;
         let file = Part::bytes(png)
             .file_name("skin.png")
             .mime_str("image/png")?;
         let form = Form::new()
             .text("variant", if slim { "slim" } else { "classic" })
             .part("file", file);
-        let response = self
-            .client
-            .post(format!(
-                "{}/minecraft/profile/skins",
-                self.endpoints.minecraft
-            ))
-            .bearer_auth(&session.access_token)
-            .multipart(form)
-            .send()
+        let (uuid, _) = self
+            .profile(Method::POST, "/skins", |request| request.multipart(form))
             .await?;
+        Ok(uuid)
+    }
+
+    /// Capas que a conta ativa possui.
+    pub async fn capes(&self) -> Result<Vec<Cape>> {
+        let (_, body) = self.profile(Method::GET, "", |request| request).await?;
+        Ok(read::<Capes>("Minecraft", &body)?.capes)
+    }
+
+    /// Troca ou, com `None`, tira a capa. Devolve o ID da conta.
+    pub async fn wear_cape(&self, cape: Option<&str>) -> Result<String> {
+        let method = if cape.is_some() {
+            Method::PUT
+        } else {
+            Method::DELETE
+        };
+        let (uuid, _) = self
+            .profile(method, "/capes/active", |request| match cape {
+                Some(id) => request.json(&json!({ "capeId": id })),
+                None => request,
+            })
+            .await?;
+        Ok(uuid)
+    }
+
+    /// Pedido ao perfil da conta ativa no Minecraft.
+    async fn profile(
+        &self,
+        method: Method,
+        path: &str,
+        fill: impl FnOnce(RequestBuilder) -> RequestBuilder,
+    ) -> Result<(String, Vec<u8>)> {
+        let session = self.session().await?.ok_or(Error::SessionExpired)?;
+        let url = format!("{}/minecraft/profile{path}", self.endpoints.minecraft);
+        let request = self
+            .client
+            .request(method, url)
+            .bearer_auth(&session.access_token);
+        let response = fill(request).send().await?;
         match response.status() {
             StatusCode::UNAUTHORIZED => Err(Error::SessionExpired),
             StatusCode::TOO_MANY_REQUESTS => Err(Error::TooManyRequests),
-            StatusCode::BAD_REQUEST => Err(Error::BadSkin),
-            _ => {
-                response.error_for_status()?;
-                Ok(session.uuid)
-            }
+            StatusCode::BAD_REQUEST if path == "/skins" => Err(Error::BadSkin),
+            _ => Ok((
+                session.uuid,
+                response.error_for_status()?.bytes().await?.to_vec(),
+            )),
         }
     }
 
@@ -402,6 +433,28 @@ struct MinecraftToken {
     expires_in: u64,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cape {
+    pub id: String,
+    #[serde(default)]
+    pub alias: String,
+    pub url: String,
+    #[serde(default)]
+    state: String,
+}
+
+impl Cape {
+    pub fn active(&self) -> bool {
+        self.state == "ACTIVE"
+    }
+}
+
+#[derive(Deserialize)]
+struct Capes {
+    #[serde(default)]
+    capes: Vec<Cape>,
+}
+
 #[derive(Deserialize)]
 struct Profile {
     id: String,
@@ -498,7 +551,17 @@ mod tests {
                 assert!(request.contains("filename=\"skin.png\""));
                 (200, json!({}))
             }
-            "/minecraft/profile" => (200, json!({"id":"uuid-1","name":"Jogador"})),
+            "/minecraft/profile/capes/active" => {
+                assert!(request.starts_with("DELETE") || request.ends_with(r#"{"capeId":"c1"}"#));
+                (200, json!({}))
+            }
+            "/minecraft/profile" => (
+                200,
+                json!({"id":"uuid-1","name":"Jogador","capes":[
+                    {"id":"c1","state":"ACTIVE","url":"http://x","alias":"Migrator"},
+                    {"id":"c2","state":"INACTIVE","url":"http://y","alias":"Vanilla"},
+                ]}),
+            ),
             other => panic!("pedido inesperado: {other}"),
         }
     }
@@ -566,6 +629,14 @@ mod tests {
 
         let uuid = accounts.upload_skin(b"png".to_vec(), true).await.unwrap();
         assert_eq!(uuid, account.uuid);
+        let capes = accounts.capes().await.unwrap();
+        let active: Vec<_> = capes
+            .iter()
+            .map(|cape| (cape.alias.as_str(), cape.active()))
+            .collect();
+        assert_eq!(active, [("Migrator", true), ("Vanilla", false)]);
+        accounts.wear_cape(Some("c1")).await.unwrap();
+        accounts.wear_cape(None).await.unwrap();
 
         // O token já nasce vencido, então a sessão precisa ser renovada.
         let session = accounts.session().await.unwrap().unwrap();

@@ -126,6 +126,13 @@ export interface Skin {
   id: string | null;
 }
 
+export interface Cape {
+  id: string;
+  name: string;
+  active: boolean;
+  image: string;
+}
+
 /** Skin guardada no guarda-roupa. */
 export interface Outfit {
   id: string;
@@ -270,6 +277,10 @@ export const keepCurrentSkin = ({ uuid, username }: Account) =>
 export const setOutfitSlim = (id: string, slim: boolean) =>
   invoke<void>("set_outfit_slim", { id, slim });
 export const removeOutfit = (id: string) => invoke<void>("remove_outfit", { id });
+/** Capas que a conta em uso possui. */
+export const listCapes = () => invoke<Cape[]>("list_capes");
+export const wearCape = (cape: Cape | null) =>
+  invoke<void>("wear_cape", { id: cape?.id ?? null, image: cape?.image ?? null });
 export const wearOutfit = (id: string) => invoke<void>("wear_outfit", { id });
 export const listShots = () => invoke<Shot[]>("list_shots");
 export const deleteShot = ({ instance, file }: Shot) =>

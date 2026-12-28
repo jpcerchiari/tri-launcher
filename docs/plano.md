@@ -18,7 +18,7 @@ Uma etapa só conta como pronta quando o critério é verificado.
 | 12 | Mundos, servidores e tempo de jogo na tela inicial | um clique entra no mundo ou no servidor | pronto; falta um servidor real com registro SRV |
 | 13 | Exportar e importar instâncias (.mrpack) | a instância importada é igual à exportada | pronto: Fabulously Optimized |
 | 14 | Capturas de tela e fundo da instância | galeria, visualização e fundo com capturas reais | pronto |
-| 15 | Skins | salvar, importar e aplicar na conta | pronto contra servidor simulado; falta a aprovação da Microsoft |
+| 15 | Skins e capas | salvar, importar e aplicar na conta | pronto contra servidor simulado; falta a aprovação da Microsoft |
 | 16 | Atividade no Discord | aparece ao abrir o jogo e some ao fechar | pronto contra um Discord simulado; falta o registro do aplicativo |
 
 Fora da primeira versão: importar de outros launchers e backup de mundos.
