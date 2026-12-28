@@ -34,6 +34,7 @@ const instance: api.Instance = {
   played: 0,
   background: null,
   biome: null,
+  performance: null,
   new: true,
 };
 const hit: api.Hit = {
@@ -77,6 +78,7 @@ beforeAll(() => {
   Element.prototype.scrollTo = () => {};
 });
 beforeEach(() => {
+  vi.mocked(api.contentUpdates).mockResolvedValue([]);
   document.documentElement.dataset.theme = "dark";
   vi.mocked(api.snapshot).mockResolvedValue(snapshot);
   vi.mocked(api.saveTheme).mockResolvedValue();
@@ -458,6 +460,60 @@ test("cria uma instância com loader e paisagem", async () => {
   await vi.waitFor(() =>
     expect(api.createInstance).toHaveBeenCalledWith("Reino", "26.4.1", loader, "neve"),
   );
+});
+
+test("atualiza só os mods marcados e avisa quando o Minecraft muda", async () => {
+  const update = { sha1: "a", from: "1", notes: [], minecraft: null };
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  vi.mocked(api.readContent).mockResolvedValue({
+    pack: null,
+    can_undo: false,
+    items: [
+      {
+        kind: "mod",
+        title: "Sodium",
+        project: "p",
+        path: "mods/a.jar",
+        sha1: "a",
+        version_number: "1",
+        dependency: false,
+        from_pack: false,
+      },
+    ],
+  });
+  vi.mocked(api.contentDetails).mockResolvedValue({});
+  vi.mocked(api.contentUpdates).mockResolvedValue([
+    { ...update, title: "Pacote", version: "p2", to: "2", sha1: null, minecraft: "26.4" },
+    { ...update, title: "Sodium", version: "s2", to: "2" },
+    { ...update, title: "Lithium", version: "l2", to: "2" },
+  ]);
+  vi.mocked(api.updateContent).mockResolvedValue(1);
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  fireEvent.click(await screen.findByRole("button", { name: "3 atualizações" }));
+  expect(screen.getByText(/Altera o Minecraft de 1.8.9 para 26.4/)).toBeTruthy();
+  go("Atualizar Lithium");
+  go("Atualizar");
+  expect(await screen.findByText("1 item atualizado.")).toBeTruthy();
+  expect(api.updateContent).toHaveBeenCalledWith("mundo", ["s2"]);
+});
+
+test("aplica um perfil de desempenho", async () => {
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  vi.mocked(api.listShots).mockResolvedValue([]);
+  vi.mocked(api.performancePlan).mockResolvedValue({
+    loader: null,
+    mods: [{ slug: "sodium", title: "Sodium", state: "install" }],
+  });
+  vi.mocked(api.setPerformance).mockResolvedValue();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Configurações" }));
+  go("Escolher perfil");
+  expect(await screen.findByText("Será instalado")).toBeTruthy();
+  go("FPS máximo");
+  go("Aplicar");
+  await vi.waitFor(() => expect(api.setPerformance).toHaveBeenCalledWith("mundo", "fast"));
 });
 
 test("traduz teclas e botões para os nomes do jogo", () => {

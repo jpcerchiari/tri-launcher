@@ -12,11 +12,12 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Error, Result,
-    config::GameConfig,
+    config::{self, GameConfig},
     download::{Check, Downloader, Job, Progress},
     error::IoContext,
     files,
@@ -27,8 +28,10 @@ use crate::{
     paths::{Paths, safe_join},
 };
 
+pub mod performance;
 mod share;
 
+pub use performance::{Level, Plan};
 pub use share::Shared;
 
 const HISTORY_LIMIT: usize = 10;
@@ -77,6 +80,81 @@ struct Snapshot {
     added: Vec<String>,
     /// Arquivos copiados para `files/` porque seriam sobrescritos.
     replaced: Vec<String>,
+    /// Linhas anteriores do `options.txt`; `None` se ela não existia.
+    options: Vec<config::Line>,
+    performance: Option<Level>,
+    /// O jogo ainda não abriu depois da mudança.
+    trial: bool,
+}
+
+/// O que acompanha uma mudança de estado.
+#[derive(Default)]
+struct Change {
+    /// Modpack de onde tirar os arquivos soltos.
+    archive: Option<PathBuf>,
+    /// Linhas novas do `options.txt`.
+    options: Vec<config::Line>,
+    /// Deve ser desfeita se o jogo não abrir.
+    trial: bool,
+}
+
+/// Uma atualização disponível.
+#[derive(Debug, Clone, Serialize)]
+pub struct Update {
+    /// Arquivo instalado; ausente no modpack.
+    pub sha1: Option<String>,
+    pub title: String,
+    pub from: String,
+    /// Identificador da versão nova no Modrinth.
+    pub version: String,
+    pub to: String,
+    /// Minecraft que o modpack passa a usar.
+    pub minecraft: Option<String>,
+    /// Da versão mais nova para a mais antiga.
+    pub notes: Vec<Note>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Note {
+    pub version: String,
+    pub text: String,
+}
+
+const MAX_NOTES: usize = 5;
+const MAX_NOTE: usize = 4000;
+
+impl Update {
+    /// `None` se não há versão mais nova.
+    fn new(
+        sha1: Option<&String>,
+        title: &str,
+        from: &str,
+        newer: Vec<ProjectVersion>,
+    ) -> Option<Self> {
+        let best = newer.first()?;
+        Some(Self {
+            sha1: sha1.cloned(),
+            title: title.to_owned(),
+            from: from.to_owned(),
+            version: best.id.clone(),
+            to: best.version_number.clone(),
+            minecraft: sha1
+                .is_none()
+                .then(|| best.game_versions.last().cloned())
+                .flatten(),
+            notes: newer
+                .iter()
+                .filter_map(|version| {
+                    let text = version.changelog.as_deref()?.trim();
+                    (!text.is_empty()).then(|| Note {
+                        version: version.version_number.clone(),
+                        text: text.chars().take(MAX_NOTE).collect(),
+                    })
+                })
+                .take(MAX_NOTES)
+                .collect(),
+        })
+    }
 }
 
 type Report<'a> = &'a (dyn Fn(Progress) + Sync);
@@ -123,8 +201,8 @@ impl Content {
     pub async fn add(&self, id: &str, project: &str, report: Report<'_>) -> Result<()> {
         let instance = self.instances.get(id)?;
         let old = self.state(id)?;
-        let installed: HashSet<String> =
-            old.items.iter().filter_map(|i| i.project.clone()).collect();
+        let projects = self.projects(&old).await?;
+        let installed: HashSet<String> = projects.values().cloned().collect();
         let selected = self
             .api
             .resolve(project, &target(&instance), &installed)
@@ -135,7 +213,7 @@ impl Content {
             let previous = new
                 .items
                 .iter()
-                .position(|i| i.project.as_ref() == Some(&choice.version.project_id));
+                .position(|i| projects.get(&i.sha1) == Some(&choice.version.project_id));
             let mut item = item(choice.kind, choice.title, &choice.version)?;
             item.dependency = choice.dependency;
             jobs.push(self.job(&choice.version)?);
@@ -145,7 +223,7 @@ impl Content {
             }
         }
         self.downloader.all(&jobs, Check::Size, report).await?;
-        self.commit(instance, old, new, None).await
+        self.commit(instance, old, new, Change::default()).await
     }
 
     pub async fn remove(&self, id: &str, path: &str) -> Result<()> {
@@ -153,7 +231,7 @@ impl Content {
         let old = self.state(id)?;
         let mut new = old.clone();
         new.items.retain(|item| item.path != path);
-        self.commit(instance, old, new, None).await
+        self.commit(instance, old, new, Change::default()).await
     }
 
     /// Tira um mod, tenha ele vindo do launcher ou não. Os que a pessoa pôs à
@@ -169,47 +247,157 @@ impl Content {
         trash::delete(file).map_err(|e| Error::Trash(e.to_string()))
     }
 
-    /// Atualiza o modpack ou, sem ele, cada item. Devolve quantos mudaram.
-    pub async fn update(&self, id: &str, report: Report<'_>) -> Result<usize> {
+    /// Projeto de cada arquivo, pelo SHA-1. Os do modpack não guardam o seu.
+    async fn projects(&self, state: &State) -> Result<HashMap<String, String>> {
+        let mut known = HashMap::new();
+        let mut unknown = Vec::new();
+        for item in &state.items {
+            match &item.project {
+                Some(project) => {
+                    known.insert(item.sha1.clone(), project.clone());
+                }
+                None => unknown.push(item.sha1.clone()),
+            }
+        }
+        let found = self.api.versions_of(&unknown).await?;
+        known.extend(found.into_iter().map(|(sha1, v)| (sha1, v.project_id)));
+        Ok(known)
+    }
+
+    /// Atualizações disponíveis para o modpack e para o que não veio dele.
+    pub async fn updates(&self, id: &str) -> Result<Vec<Update>> {
+        let instance = self.instances.get(id)?;
+        let state = self.state(id)?;
+        let target = target(&instance);
+        let mut found = Vec::new();
+        if let Some(pack) = &state.pack {
+            let newer = self
+                .api
+                .newer(&pack.project, ProjectType::Modpack, None, &pack.version)
+                .await?;
+            found.extend(Update::new(None, &pack.title, &pack.version_number, newer));
+        }
+        // Os itens do modpack ficam na versão que ele escolheu.
+        let loose: Vec<&Item> = state
+            .items
+            .iter()
+            .filter(|item| !item.from_pack && item.project.is_some() && item.version.is_some())
+            .collect();
+        let mut outdated = HashSet::new();
+        for kind in [
+            ProjectType::Mod,
+            ProjectType::ResourcePack,
+            ProjectType::Shader,
+        ] {
+            let hashes: Vec<String> = loose
+                .iter()
+                .filter(|item| item.kind == kind)
+                .map(|item| item.sha1.clone())
+                .collect();
+            outdated.extend(self.api.outdated(&hashes, kind, &target).await?);
+        }
+        let checks = loose
+            .into_iter()
+            .filter(|item| outdated.contains(&item.sha1))
+            .map(|item| {
+                let target = &target;
+                async move {
+                    let project = item.project.as_deref().unwrap_or_default();
+                    let version = item.version.as_deref().unwrap_or_default();
+                    let newer = self
+                        .api
+                        .newer(project, item.kind, Some(target), version)
+                        .await?;
+                    Ok::<_, Error>(Update::new(
+                        Some(&item.sha1),
+                        &item.title,
+                        &item.version_number,
+                        newer,
+                    ))
+                }
+            })
+            // Em uma lista, e não um a um, para o tipo não depender da vida
+            // de cada item.
+            .collect::<Vec<_>>();
+        let mut checks = stream::iter(checks).buffered(8);
+        while let Some(update) = checks.next().await {
+            found.extend(update?);
+        }
+        Ok(found)
+    }
+
+    /// Instala as versões escolhidas em `updates` e o que elas passaram a
+    /// exigir. Devolve quantos itens mudaram.
+    pub async fn update(&self, id: &str, picks: &[String], report: Report<'_>) -> Result<usize> {
         let mut instance = self.instances.get(id)?;
         let old = self.state(id)?;
         let mut new = old.clone();
-        let mut archive = None;
-        if let Some(pack) = &old.pack {
-            let best = self
-                .api
-                .best_version(&pack.project, ProjectType::Modpack, None)
-                .await?;
-            if best.id != pack.version {
-                let loaded = self.load_pack(best, pack.title.clone(), report).await?;
-                instance.version = loaded.target.minecraft;
-                instance.loader = loaded.target.loader;
-                new.items.retain(|item| !item.from_pack);
-                new.items.extend(loaded.items);
-                new.pack = Some(loaded.pack);
-                archive = Some(loaded.archive);
-            }
+        let mut change = Change {
+            trial: true,
+            ..Change::default()
+        };
+        let mut chosen = Vec::new();
+        for pick in picks {
+            chosen.push(self.api.version(pick).await?);
+        }
+        let mut moved = false;
+        if let Some(pack) = &old.pack
+            && let Some(index) = chosen.iter().position(|v| v.project_id == pack.project)
+        {
+            let version = chosen.swap_remove(index);
+            let loaded = self.load_pack(version, pack.title.clone(), report).await?;
+            let kind = |loader: &Option<Loader>| loader.as_ref().map(|loader| loader.kind);
+            moved = instance.version != loaded.target.minecraft
+                || kind(&instance.loader) != kind(&loaded.target.loader);
+            instance.version = loaded.target.minecraft;
+            instance.loader = loaded.target.loader;
+            new.items.retain(|item| !item.from_pack);
+            new.items.extend(loaded.items);
+            new.pack = Some(loaded.pack);
+            change.archive = Some(loaded.archive);
         }
         let target = target(&instance);
         let mut jobs = Vec::new();
-        // Os itens do modpack ficam na versão que ele escolheu.
+        let mut needed = Vec::new();
         for entry in new.items.iter_mut().filter(|item| !item.from_pack) {
             let Some(project) = &entry.project else {
                 continue;
             };
-            let best = match self
-                .api
-                .best_version(project, entry.kind, Some(&target))
-                .await
-            {
-                Err(Error::NoCompatibleVersion(_)) => continue,
-                other => other?,
+            let best = if moved {
+                // O modpack trocou de Minecraft, e o resto precisa acompanhar.
+                match self
+                    .api
+                    .best_version(project, entry.kind, Some(&target))
+                    .await
+                {
+                    Err(Error::NoCompatibleVersion(_)) => continue,
+                    other => other?,
+                }
+            } else {
+                match chosen.iter().find(|v| v.project_id == *project) {
+                    Some(version) => version.clone(),
+                    None => continue,
+                }
             };
             if entry.version.as_ref() != Some(&best.id) {
                 jobs.push(self.job(&best)?);
                 let dependency = entry.dependency;
                 *entry = item(entry.kind, entry.title.clone(), &best)?;
                 entry.dependency = dependency;
+                needed.extend(best.requires());
+            }
+        }
+        let mut installed: HashSet<String> = self.projects(&new).await?.into_values().collect();
+        for project in needed {
+            if installed.contains(&project) {
+                continue;
+            }
+            for choice in self.api.resolve(&project, &target, &installed).await? {
+                installed.insert(choice.version.project_id.clone());
+                jobs.push(self.job(&choice.version)?);
+                let mut added = item(choice.kind, choice.title, &choice.version)?;
+                added.dependency = true;
+                new.items.push(added);
             }
         }
         if new == old {
@@ -217,8 +405,28 @@ impl Content {
         }
         let changed = new.items.iter().filter(|i| !old.items.contains(i)).count();
         self.downloader.all(&jobs, Check::Size, report).await?;
-        self.commit(instance, old, new, archive).await?;
+        self.commit(instance, old, new, change).await?;
         Ok(changed.max(1))
+    }
+
+    /// Se a última mudança ainda não passou por uma partida, a versão do
+    /// Minecraft de antes dela.
+    pub fn on_trial(&self, id: &str) -> Result<Option<String>> {
+        let Some(entry) = self.history(id)?.pop() else {
+            return Ok(None);
+        };
+        let snapshot = read_snapshot(&entry)?;
+        Ok(snapshot.trial.then_some(snapshot.version))
+    }
+
+    /// O jogo abriu com a última mudança.
+    pub fn settle(&self, id: &str) -> Result<()> {
+        let Some(entry) = self.history(id)?.pop() else {
+            return Ok(());
+        };
+        let mut snapshot = read_snapshot(&entry)?;
+        snapshot.trial = false;
+        files::write_json(&entry.join("snapshot.json"), &snapshot)
     }
 
     /// Cria uma instância a partir de um modpack, na versão pedida ou na mais
@@ -257,7 +465,11 @@ impl Content {
 
     /// Põe o primeiro conteúdo em uma instância recém-criada.
     async fn fill(&self, instance: &Instance, state: State, archive: PathBuf) -> Result<()> {
-        self.commit(instance.clone(), State::default(), state, Some(archive))
+        let change = Change {
+            archive: Some(archive),
+            ..Change::default()
+        };
+        self.commit(instance.clone(), State::default(), state, change)
             .await?;
         // A criação não é uma mudança que se desfaz: exclui-se a instância.
         for entry in self.history(&instance.id)? {
@@ -370,10 +582,10 @@ impl Content {
         instance: Instance,
         old: State,
         new: State,
-        pack: Option<PathBuf>,
+        change: Change,
     ) -> Result<()> {
         let this = self.clone();
-        blocking(move || this.commit_now(&instance, old, &new, pack.as_deref())).await
+        blocking(move || this.commit_now(&instance, old, &new, change)).await
     }
 
     fn commit_now(
@@ -381,7 +593,7 @@ impl Content {
         instance: &Instance,
         old: State,
         new: &State,
-        pack: Option<&Path>,
+        change: Change,
     ) -> Result<()> {
         let game_dir = self.instances.game_dir(&instance.id)?;
         let dir = self.instances.dir(&instance.id)?;
@@ -407,7 +619,7 @@ impl Content {
             .collect();
         // Quem já jogou tem suas próprias opções; o modpack não as troca.
         let keep_options = game_dir.join("options.txt").exists();
-        let overrides = match pack {
+        let overrides = match &change.archive {
             Some(pack) => read_overrides(pack, keep_options)?,
             None => Vec::new(),
         };
@@ -416,6 +628,8 @@ impl Content {
         let mut snapshot = Snapshot {
             version: before.version,
             loader: before.loader,
+            performance: before.performance,
+            trial: change.trial,
             ..Snapshot::default()
         };
         let touched = links
@@ -441,6 +655,7 @@ impl Content {
             }
         }
         snapshot.state = old.clone();
+        snapshot.options = config::current(&game_dir, &change.options)?;
         files::write_json(&entry.join("snapshot.json"), &snapshot)?;
 
         for (path, sha1) in &managed {
@@ -454,10 +669,12 @@ impl Content {
         for (path, bytes) in &overrides {
             files::write(&safe_join(&game_dir, path)?, bytes)?;
         }
+        config::edit(&game_dir, |_| change.options)?;
         files::write_json(&dir.join("content.json"), new)?;
         let mut saved = self.instances.get(&instance.id)?;
         saved.version.clone_from(&instance.version);
         saved.loader.clone_from(&instance.loader);
+        saved.performance = instance.performance;
         self.instances.save(&saved)?;
 
         let history = self.history(&instance.id)?;
@@ -472,12 +689,7 @@ impl Content {
         let Some(entry) = self.history(id)?.pop() else {
             return Ok(());
         };
-        let path = entry.join("snapshot.json");
-        let snapshot: Snapshot =
-            serde_json::from_slice(&fs::read(&path).at(&path)?).map_err(|source| Error::Json {
-                origin: path.display().to_string(),
-                source,
-            })?;
+        let snapshot = read_snapshot(&entry)?;
         let game_dir = self.instances.game_dir(id)?;
         let current = self.state(id)?;
         for item in &current.items {
@@ -503,11 +715,13 @@ impl Content {
                 self.link(&game_dir, &item.path, &item.sha1)?;
             }
         }
+        config::edit(&game_dir, |_| snapshot.options)?;
         let dir = self.instances.dir(id)?;
         files::write_json(&dir.join("content.json"), &snapshot.state)?;
         let mut instance = self.instances.get(id)?;
         instance.version = snapshot.version;
         instance.loader = snapshot.loader;
+        instance.performance = snapshot.performance;
         self.instances.save(&instance)?;
         fs::remove_dir_all(&entry).at(&entry)
     }
@@ -517,6 +731,14 @@ impl Content {
         remove_file(&target)?;
         link_or_copy(&self.stored(sha1)?, &target)
     }
+}
+
+fn read_snapshot(entry: &Path) -> Result<Snapshot> {
+    let path = entry.join("snapshot.json");
+    serde_json::from_slice(&fs::read(&path).at(&path)?).map_err(|source| Error::Json {
+        origin: path.display().to_string(),
+        source,
+    })
 }
 
 fn target(instance: &Instance) -> Target {
@@ -674,7 +896,13 @@ mod tests {
             instance.version = version.into();
             let old = self.content.state(&self.id).unwrap();
             let new = State { pack: None, items };
-            self.content.commit_now(&instance, old, &new, pack).unwrap();
+            let change = Change {
+                archive: pack.map(Path::to_owned),
+                ..Change::default()
+            };
+            self.content
+                .commit_now(&instance, old, &new, change)
+                .unwrap();
         }
 
         fn read(&self, path: &str) -> Option<String> {
@@ -746,6 +974,53 @@ mod tests {
         s.content.undo(&s.id).unwrap();
         assert_eq!(s.read("mods/a-1.jar"), None);
         assert!(!s.content.can_undo(&s.id).unwrap());
+    }
+
+    #[test]
+    fn a_trial_ends_when_the_game_opens_and_undo_restores_options() {
+        let s = setup();
+        files::write(&s.game.join("options.txt"), b"fov:0.5\nrenderDistance:12\n").unwrap();
+        let mut instance = s.content.instances.get(&s.id).unwrap();
+        instance.performance = Some(Level::Fast);
+        let change = Change {
+            trial: true,
+            options: vec![
+                ("renderDistance".into(), Some("8".into())),
+                ("particles".into(), Some("2".into())),
+            ],
+            ..Change::default()
+        };
+        let new = State {
+            pack: None,
+            items: vec![s.item("mods/a.jar", "a", 'a')],
+        };
+        s.content
+            .commit_now(&instance, State::default(), &new, change)
+            .unwrap();
+        assert_eq!(
+            s.read("options.txt").as_deref(),
+            Some("fov:0.5\nrenderDistance:8\nparticles:2\n")
+        );
+        assert_eq!(
+            s.content.on_trial(&s.id).unwrap().as_deref(),
+            Some("1.21.1")
+        );
+        s.content.settle(&s.id).unwrap();
+        assert_eq!(s.content.on_trial(&s.id).unwrap(), None);
+
+        // O que a pessoa mudou depois continua.
+        files::write(
+            &s.game.join("options.txt"),
+            b"fov:0.9\nrenderDistance:8\nparticles:2\n",
+        )
+        .unwrap();
+        s.content.undo(&s.id).unwrap();
+        assert_eq!(
+            s.read("options.txt").as_deref(),
+            Some("fov:0.9\nrenderDistance:12\n")
+        );
+        assert_eq!(s.read("mods/a.jar"), None);
+        assert_eq!(s.content.instances.get(&s.id).unwrap().performance, None);
     }
 
     #[test]

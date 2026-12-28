@@ -159,6 +159,57 @@ impl GameConfig {
     }
 }
 
+fn read_options(path: &Path) -> Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        other => other.at(path),
+    }
+}
+
+/// Uma linha do `options.txt`; `None` indica que ela não existe.
+pub type Line = (String, Option<String>);
+
+/// Valores atuais das linhas que serão trocadas.
+pub fn current(game_dir: &Path, changes: &[Line]) -> Result<Vec<Line>> {
+    let text = read_options(&game_dir.join("options.txt"))?;
+    let find = |key: &str| {
+        text.lines()
+            .filter_map(|line| line.split_once(':'))
+            .find(|(k, _)| *k == key)
+            .map(|(_, value)| value.to_owned())
+    };
+    Ok(changes
+        .iter()
+        .map(|(key, _)| (key.clone(), find(key)))
+        .collect())
+}
+
+/// Troca linhas do `options.txt`, preservando as outras.
+pub fn edit(game_dir: &Path, changes: impl FnOnce(&str) -> Vec<Line>) -> Result<()> {
+    let path = game_dir.join("options.txt");
+    let text = read_options(&path)?;
+    let changes = changes(&text);
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    for (key, value) in changes {
+        let index = lines
+            .iter()
+            .position(|line| line.split_once(':').is_some_and(|(k, _)| k == key));
+        match (index, value) {
+            (Some(index), Some(value)) => lines[index] = format!("{key}:{value}"),
+            (Some(index), None) => {
+                lines.remove(index);
+            }
+            (None, Some(value)) => lines.push(format!("{key}:{value}")),
+            (None, None) => {}
+        }
+    }
+    let text: String = lines.into_iter().map(|line| line + "\n").collect();
+    files::write(&path, text.as_bytes())
+}
+
 fn region(language: &str, uppercase: bool) -> String {
     match language.split_once('_') {
         Some((lang, region)) if uppercase => format!("{lang}_{}", region.to_uppercase()),

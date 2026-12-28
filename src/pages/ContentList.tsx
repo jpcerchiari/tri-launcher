@@ -2,16 +2,19 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import {
   type ContentItem,
+  type ContentUpdate,
   type Details,
   type Instance,
   type InstanceContent,
+  type Progress,
   contentDetails,
+  contentUpdates,
   readContent,
   removeContent,
   undoContent,
-  updateContent,
 } from "../api";
 import { Button, inputClass } from "../ui";
+import { Updates } from "../Updates";
 import type { Run } from "../useLauncher";
 
 const kinds = { mod: "Mod", modpack: "Modpack", resourcepack: "Resource pack", shader: "Shader" };
@@ -19,6 +22,7 @@ const kinds = { mod: "Mod", modpack: "Modpack", resourcepack: "Resource pack", s
 export function ContentList(props: {
   instance: Instance;
   busy: boolean;
+  progress?: Progress;
   run: Run;
   onExplore: () => void;
 }) {
@@ -27,6 +31,9 @@ export function ContentList(props: {
   const [content, setContent] = useState<InstanceContent | null>(null);
   const [details, setDetails] = useState<Record<string, Details>>({});
   const [filter, setFilter] = useState("");
+  const [updates, setUpdates] = useState<ContentUpdate[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [updating, setUpdating] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -52,6 +59,33 @@ export function ContentList(props: {
       open = false;
     };
   }, [id, hashes]);
+
+  const packVersion = content?.pack?.version_number;
+  useEffect(() => {
+    setUpdates(null);
+    if (!hashes) return;
+    let open = true;
+    // Sem internet, o botão continua disponível para tentar de novo.
+    contentUpdates(id).then(
+      (found) => open && setUpdates(found),
+      () => {},
+    );
+    return () => {
+      open = false;
+    };
+  }, [id, hashes, packVersion]);
+
+  const check = async () => {
+    setMessage(null);
+    if (updates?.length) return setUpdating(true);
+    setChecking(true);
+    const found = await run(contentUpdates(id));
+    setChecking(false);
+    if (!found) return;
+    setUpdates(found);
+    if (found.length) setUpdating(true);
+    else setMessage("Todo o conteúdo está atualizado.");
+  };
 
   if (!content) return null;
   const { pack, items } = content;
@@ -94,22 +128,20 @@ export function ContentList(props: {
           )}
           {items.length > 0 && (
             <Button
-              disabled={props.busy}
-              onClick={async () => {
-                setMessage(null);
-                const changed = await run(updateContent(id));
-                if (changed === 0) setMessage("Todo o conteúdo está atualizado.");
-                if (changed)
-                  setMessage(
-                    `${changed} ${changed === 1 ? "item atualizado" : "itens atualizados"}.`,
-                  );
-                load();
-              }}
+              variant={updates?.length ? "primary" : "plain"}
+              disabled={props.busy || checking}
+              onClick={() => void check()}
             >
-              Atualizar tudo
+              {checking
+                ? "Verificando…"
+                : !updates?.length
+                  ? "Verificar atualizações"
+                  : updates.length === 1
+                    ? "1 atualização"
+                    : `${updates.length} atualizações`}
             </Button>
           )}
-          <Button variant="primary" onClick={props.onExplore}>
+          <Button variant={updates?.length ? "plain" : "primary"} onClick={props.onExplore}>
             Adicionar
           </Button>
         </div>
@@ -182,6 +214,20 @@ export function ContentList(props: {
             );
           })}
         </ul>
+      )}
+      {updating && updates && (
+        <Updates
+          instance={props.instance}
+          updates={updates}
+          details={details}
+          progress={props.progress}
+          onClose={() => setUpdating(false)}
+          onDone={(changed) => {
+            setUpdating(false);
+            setMessage(`${changed} ${changed === 1 ? "item atualizado" : "itens atualizados"}.`);
+            load();
+          }}
+        />
       )}
     </section>
   );

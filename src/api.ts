@@ -78,7 +78,30 @@ export interface Instance {
   background: number | null;
   /** Paisagem escolhida; sem ela, vale a sorteada pelo ID. */
   biome: string | null;
+  /** Último perfil de desempenho aplicado. */
+  performance: Level | null;
   new: boolean;
+}
+
+export type Level = "quality" | "balanced" | "fast";
+
+export interface PerformancePlan {
+  /** Loader que será instalado junto. */
+  loader: Loader | null;
+  mods: { slug: string; title: string; state: "installed" | "install" | "unavailable" }[];
+}
+
+export interface ContentUpdate {
+  /** Ausente no modpack. */
+  sha1: string | null;
+  title: string;
+  from: string;
+  /** Identificador da versão nova. */
+  version: string;
+  to: string;
+  /** Minecraft que o modpack passa a usar. */
+  minecraft: string | null;
+  notes: { version: string; text: string }[];
 }
 
 /** Mundo (pasta) ou servidor (endereço) onde entrar ao abrir o jogo. */
@@ -187,7 +210,8 @@ export type Fix =
   | { kind: "install"; project: string; title: string }
   | { kind: "remove"; path: string; title: string }
   | { kind: "memory"; mb: number }
-  | { kind: "resetargs" };
+  | { kind: "resetargs" }
+  | { kind: "undo" };
 
 export interface Problem {
   text: string;
@@ -254,7 +278,12 @@ export const addContent = (id: string, project: string) =>
   invoke<void>("add_content", { id, project });
 export const removeContent = (id: string, path: string) =>
   invoke<void>("remove_content", { id, path });
-export const updateContent = (id: string) => invoke<number>("update_content", { id });
+export const contentUpdates = (id: string) => invoke<ContentUpdate[]>("content_updates", { id });
+export const updateContent = (id: string, versions: string[]) =>
+  invoke<number>("update_content", { id, versions });
+export const performancePlan = (id: string) => invoke<PerformancePlan>("performance_plan", { id });
+export const setPerformance = (id: string, level: Level) =>
+  invoke<void>("set_performance", { id, level });
 export const undoContent = (id: string) => invoke<void>("undo_content", { id });
 /** O que foi para o arquivo; `null` se a pessoa cancelar. */
 export const shareInstance = (id: string, configs: boolean) =>

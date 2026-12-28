@@ -1,7 +1,7 @@
 //! Explica por que o jogo não abriu ou fechou, a partir do log.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     fs,
     io::{Read, Seek, SeekFrom},
     path::Path,
@@ -24,6 +24,9 @@ const DEFAULT_MEMORY_MB: u32 = 2048;
 pub struct Problem {
     pub text: String,
     pub fixes: Vec<Fix>,
+    /// Não tem relação com os mods nem com as opções da instância.
+    #[serde(skip)]
+    pub outside: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +45,8 @@ pub enum Fix {
         mb: u32,
     },
     ResetArgs,
+    /// Desfaz a última atualização de conteúdo.
+    Undo,
 }
 
 /// Como o jogo terminou.
@@ -126,6 +131,47 @@ pub async fn diagnose(
         problems.push(explain(content, instance, &jars, cause, total_memory_mb).await);
     }
     problems
+}
+
+/// O jogo passou do carregamento: o som é a última parte antes do menu.
+pub fn opened(output: &[String], game_dir: &Path, started: SystemTime) -> bool {
+    let reached = |line: &str| {
+        [
+            "Sound engine started",
+            "Error starting SoundSystem",
+            "Starting up SoundSystem",
+        ]
+        .iter()
+        .any(|mark| line.contains(mark))
+    };
+    if output.iter().any(|line| reached(line)) {
+        return true;
+    }
+    let file = game_dir.join("logs/latest.log");
+    fs::metadata(&file)
+        .and_then(|data| data.modified())
+        .is_ok_and(|changed| changed >= started)
+        && read_end(&file).lines().any(reached)
+}
+
+/// Identificadores dos mods na pasta do jogo.
+pub fn mod_ids(game_dir: &Path) -> HashSet<String> {
+    let Ok(entries) = fs::read_dir(game_dir.join("mods")) else {
+        return HashSet::new();
+    };
+    let mut ids = HashSet::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if !name.ends_with(".jar") {
+            continue;
+        }
+        // O OptiFine não se declara como os outros mods.
+        if name.contains("optifine") {
+            ids.insert("optifine".to_owned());
+        }
+        ids.extend(jar_ids(&entry.path()).unwrap_or_default().ids);
+    }
+    ids
 }
 
 fn read_end(path: &Path) -> String {
@@ -450,8 +496,17 @@ async fn explain(
             title: jar.name.clone(),
         })
     };
+    let outside = matches!(
+        cause,
+        Cause::Memory
+            | Cause::SystemMemory
+            | Cause::BadArgument { .. }
+            | Cause::Graphics
+            | Cause::Disk
+    );
     let problem = |text: String, fixes: Vec<Option<Fix>>| Problem {
         text,
+        outside,
         fixes: fixes.into_iter().flatten().collect(),
     };
     match cause {

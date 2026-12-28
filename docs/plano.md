@@ -48,7 +48,7 @@ computador; a versão web não oferece o socket local.
 - **A janela é destruída durante o jogo**, porque a webview é quase toda a RAM do launcher.
 - **Excluir uma instância usa a lixeira do sistema**, porque a pasta guarda os mundos.
 - **Arquivos de mods são hardlinks** para `store/`, então um mod em cinco instâncias ocupa espaço uma vez. Nada é apagado de `store/` ainda, porque o desfazer depende dele.
-- **Desfazer guarda as últimas 10 mudanças** de conteúdo por instância. Mundos e `options.txt` nunca entram.
+- **Desfazer guarda as últimas 10 mudanças** de conteúdo por instância. Mundos nunca entram, e do `options.txt` só as linhas que um perfil de desempenho trocou.
 - **Bandeja só durante o jogo.** Sem bandeja no sistema, a janela volta quando o jogo fecha ou quando o launcher é aberto de novo.
 - **O motor padrão do Bedrock é o [BedrockOnLinux](https://github.com/Wyze3306/BedrockOnLinux) (MIT)**, que baixa o jogo da Microsoft com a conta do dono. O launcher o baixa na versão fixada em `bedrock_engine.rs`, confere o SHA-256 da lista do mesmo release e o usa pela linha de comando, em uma pasta própria. A lista vem do mesmo lugar que o arquivo, então pega download corrompido, não um release adulterado. O motor é trocável por umu ou outro launcher.
 - **Paisagens e boneco são desenhados em canvas 2D**, sem WebGL nem arquivos da Mojang. O boneco só gera quadros enquanto algo se move.
@@ -58,6 +58,9 @@ computador; a versão web não oferece o socket local.
 - **A identidade de uma skin vem dos pixels**, porque o servidor recodifica o PNG enviado.
 - **Telas de escolha têm a prévia de um lado e cartões do outro.** `Studio`, `PickCard` e `Segmented` (em `ui.tsx`) são as peças comuns.
 - **A prévia das opções de vídeo é desenhada em um worker** (`view.ts`), em primeira pessoa, com um terreno próprio. Ela só redesenha quando uma opção muda.
+- **Atualizações e perfis de desempenho ficam em teste até o jogo abrir.** O sinal é o som do jogo iniciar, a última parte antes do menu. Se ele fecha antes disso, a mudança é desfeita sozinha, exceto quando a causa é memória, driver, disco ou argumento do Java. Se fecha depois, desfazer é só uma opção.
+- **Um modpack que troca o Minecraft nunca vem marcado para atualizar**, porque os mundos podem não abrir na versão anterior.
+- **Os perfis de desempenho instalam os mesmos mods e só diferem no vídeo.** Sem loader, o Fabric entra junto. Um mod que faz o mesmo trabalho de outro já instalado é pulado (`performance.rs`).
 
 ## Teste sem conta
 

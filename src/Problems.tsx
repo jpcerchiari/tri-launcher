@@ -15,6 +15,8 @@ function fixLabel(fix: Fix) {
       return `Aumentar a memória para ${memory.format(fix.mb / 1024)} GB`;
     case "resetargs":
       return "Restaurar argumentos do Java";
+    case "undo":
+      return "Desfazer a última alteração";
   }
 }
 

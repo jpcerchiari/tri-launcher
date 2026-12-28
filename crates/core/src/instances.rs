@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Error, Result,
-    config::{Format, GameConfig},
+    config::{self, Format, GameConfig},
+    content::{Level, performance},
     error::IoContext,
     files,
     install::Installed,
@@ -42,6 +43,9 @@ pub struct Instance {
     pub background: Option<u64>,
     /// Paisagem escolhida; sem ela, a interface sorteia uma pelo ID.
     pub biome: Option<String>,
+    /// Último perfil de desempenho aplicado.
+    #[serde(default)]
+    pub performance: Option<Level>,
     /// A config universal ainda será aplicada, na primeira abertura.
     #[serde(default)]
     pub new: bool,
@@ -114,6 +118,7 @@ impl Instances {
             played: 0,
             background: None,
             biome: None,
+            performance: None,
             new: true,
         };
         self.save(&instance)?;
@@ -160,6 +165,11 @@ impl Instances {
                 fs::copy(&from, background(&self.dir(&copy.id)?, small)).at(&from)?;
             }
         }
+        // Sem isto, a cópia não saberia quais mods tem.
+        let content = self.dir(id)?.join("content.json");
+        if content.exists() {
+            fs::copy(&content, target.join("content.json")).at(&content)?;
+        }
         // Gravado por último: uma cópia interrompida não aparece na lista.
         self.save(&copy)?;
         Ok(copy)
@@ -179,7 +189,16 @@ impl Instances {
         config: &GameConfig,
     ) -> Result<()> {
         if instance.new {
-            config.write_to(&self.game_dir(&instance.id)?, Format::of(installed)?)?;
+            let game_dir = self.game_dir(&instance.id)?;
+            config.write_to(&game_dir, Format::of(installed)?)?;
+            if let Some(level) = instance.performance {
+                config::edit(&game_dir, |current| {
+                    performance::options(level, current, config)
+                        .into_iter()
+                        .map(|(key, value)| (key, Some(value)))
+                        .collect()
+                })?;
+            }
             instance.new = false;
             self.save(instance)?;
         }
@@ -200,6 +219,7 @@ impl Instances {
         if !config.jvm_args.is_empty() {
             instance.jvm_args.clone_from(&config.jvm_args);
         }
+        instance.performance = None;
         instance.new = false;
         self.save(instance)
     }

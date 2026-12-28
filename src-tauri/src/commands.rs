@@ -4,7 +4,7 @@ use launcher_core::{
     accounts::AccountList,
     bedrock::{self, Bedrock, Imported},
     config::GameConfig,
-    content::{Shared, State as ContentState},
+    content::{Level, Plan, Shared, State as ContentState, Update as ContentUpdate},
     crash::{Fix, Problem},
     files,
     install::manifest,
@@ -320,12 +320,41 @@ pub async fn update_content(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
+    versions: Vec<String>,
 ) -> Reply<usize> {
     let _reservation = reserve(&app, &id)?;
     let send = games::reporter(&app, &id);
     state
         .content
-        .update(&id, &|p| send("content", p))
+        .update(&id, &versions, &|p| send("content", p))
+        .await
+        .map_err(text)
+}
+
+/// Atualizações disponíveis, com as novidades de cada uma.
+#[tauri::command]
+pub async fn content_updates(state: State<'_, AppState>, id: String) -> Reply<Vec<ContentUpdate>> {
+    state.content.updates(&id).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn performance_plan(state: State<'_, AppState>, id: String) -> Reply<Plan> {
+    state.content.performance_plan(&id).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn set_performance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    level: Level,
+) -> Reply<()> {
+    let _reservation = reserve(&app, &id)?;
+    let config = state.config().map_err(text)?;
+    let send = games::reporter(&app, &id);
+    state
+        .content
+        .set_performance(&id, level, &config, &|p| send("content", p))
         .await
         .map_err(text)
 }
@@ -515,6 +544,7 @@ pub async fn fix_problem(
                 instance.memory_mb = Some(*mb);
                 state.instances.save(&instance).map_err(text)?;
             }
+            Fix::Undo => state.content.undo(&id).map_err(text)?,
             Fix::ResetArgs => {
                 let mut instance = state.instances.get(&id).map_err(text)?;
                 instance.jvm_args.clear();

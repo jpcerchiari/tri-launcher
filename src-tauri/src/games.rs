@@ -381,11 +381,12 @@ async fn play_installed(
         Ok(status) => status,
         Err(e) => return Ok(Some(e.into())),
     };
-    let problems = crash::diagnose(
+    let output = state.games.log(id);
+    let mut problems = crash::diagnose(
         &state.content,
         instance,
         &options.game_dir,
-        &state.games.log(id),
+        &output,
         Exit {
             success: status.success(),
             signal: status.signal(),
@@ -394,6 +395,35 @@ async fn play_installed(
         crate::commands::total_memory_mb() as u32,
     )
     .await;
+    let failed = !status.success() || !problems.is_empty();
+    let opened = crash::opened(&output, &options.game_dir, started);
+    match state.content.on_trial(id)? {
+        Some(_) if !failed => {
+            // Fechar durante o carregamento não prova que o jogo abre.
+            if opened {
+                state.content.settle(id)?;
+            }
+        }
+        // Com o processo encerrado sem erro, o loader parou na tela dele.
+        Some(_)
+            if (!opened || status.success()) && !problems.iter().any(|problem| problem.outside) =>
+        {
+            state.content.undo(id)?;
+            return Ok(Some(restored(problems.first())));
+        }
+        // Um mundo já aberto em um Minecraft mais novo não volta para o antigo.
+        Some(version) if version == instance.version => {
+            if problems.is_empty() {
+                problems.push(Problem {
+                    text: GENERIC.to_owned(),
+                    fixes: Vec::new(),
+                    outside: false,
+                });
+            }
+            problems[0].fixes.insert(0, Fix::Undo);
+        }
+        _ => {}
+    }
     Ok(if let Some(first) = problems.first() {
         Some(Failure {
             message: first.text.clone(),
@@ -404,6 +434,21 @@ async fn play_installed(
     } else {
         Some(GENERIC.into())
     })
+}
+
+/// Aviso de que a mudança que impedia o jogo de abrir foi desfeita.
+fn restored(cause: Option<&Problem>) -> Failure {
+    let mut message =
+        "O jogo não abriu após a última alteração, e a versão anterior da instância foi restaurada."
+            .to_owned();
+    if let Some(cause) = cause {
+        message.push_str(" Motivo: ");
+        message.push_str(&cause.text);
+    }
+    Failure {
+        message,
+        problems: Vec::new(),
+    }
 }
 
 /// Identificador do Bedrock entre os jogos; o `@` nunca aparece em instâncias.

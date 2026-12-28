@@ -43,7 +43,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         check(&content, &id, &game)?,
         created.loader
     );
-    let changed = content.update(&id, &|_| {}).await?;
+    let picks: Vec<String> = content
+        .updates(&id)
+        .await?
+        .into_iter()
+        .map(|update| update.version)
+        .collect();
+    let changed = content.update(&id, &picks, &|_| {}).await?;
     let now = instances.get(&id)?;
     println!(
         "atualizado  {} ({changed} mudanças) {} {:?}",

@@ -19,8 +19,10 @@ import {
   updateInstance,
 } from "../api";
 import { Landscapes } from "../CreateInstance";
+import { Performance, levels } from "../Performance";
 import { PlaceList } from "../Places";
 import { Problems } from "../Problems";
+import { levelGlyphs } from "../glyphs";
 import { biomeFor } from "../scene";
 import { Button, Dialog, MemoryCard, PickCard, Tabs, TextField } from "../ui";
 import type { Run } from "../useLauncher";
@@ -258,6 +260,7 @@ export function InstanceDetail(props: {
   const [confirming, setConfirming] = useState<"delete" | "config" | "share" | null>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]["value"]>("content");
   const [copying, setCopying] = useState(false);
+  const [tuning, setTuning] = useState(false);
   const busy = instance.id in data.status || copying;
   const error = data.errors[instance.id];
 
@@ -289,12 +292,32 @@ export function InstanceDetail(props: {
           )
         )}
         {tab === "content" && (
-          <ContentList instance={instance} busy={busy} run={run} onExplore={props.onExplore} />
+          <ContentList
+            instance={instance}
+            busy={busy}
+            progress={props.progress}
+            run={run}
+            onExplore={props.onExplore}
+          />
         )}
         {tab === "places" && <PlaceList id={instance.id} data={data} run={run} />}
         {tab === "settings" && (
           <>
             <Background instance={instance} busy={busy} run={run} />
+            <section className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-line bg-card p-4">
+              <span className="text-accent">{levelGlyphs[instance.performance ?? "balanced"]}</span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[15px]">Desempenho</h2>
+                <p className="text-[13px] text-muted">
+                  {instance.performance
+                    ? `Perfil ${levels[instance.performance].label}`
+                    : "Mods de otimização e ajustes de vídeo em um clique"}
+                </p>
+              </div>
+              <Button disabled={busy} onClick={() => setTuning(true)}>
+                {instance.performance ? "Alterar perfil" : "Escolher perfil"}
+              </Button>
+            </section>
             <Settings
               key={`${instance.memory_mb} ${instance.jvm_args.join(" ")} ${instance.name}`}
               instance={instance}
@@ -330,6 +353,14 @@ export function InstanceDetail(props: {
         {tab === "log" && <Log id={instance.id} />}
       </div>
 
+      {tuning && (
+        <Performance
+          instance={instance}
+          config={data.config}
+          progress={props.progress}
+          onClose={() => setTuning(false)}
+        />
+      )}
       {confirming === "share" && (
         <ShareDialog instance={instance} onClose={() => setConfirming(null)} />
       )}

@@ -293,6 +293,7 @@ mod tests {
             played: 0,
             background: None,
             biome: None,
+            performance: None,
             new: false,
         };
         let target = dir.path().join("a.mrpack");

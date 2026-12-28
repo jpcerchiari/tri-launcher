@@ -11,6 +11,8 @@ use crate::{
     loaders::{Kind as LoaderKind, Loader},
 };
 
+const QUILT_API: &str = "qvIfYCYJ";
+const FABRIC_API: &str = "P7dR8mSH";
 const API: &str = "https://api.modrinth.com/v2";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -84,6 +86,10 @@ pub struct ProjectVersion {
     pub version_number: String,
     pub version_type: String,
     #[serde(default)]
+    pub game_versions: Vec<String>,
+    #[serde(default)]
+    pub changelog: Option<String>,
+    #[serde(default)]
     pub dependencies: Vec<Dependency>,
     pub files: Vec<VersionFile>,
 }
@@ -144,6 +150,15 @@ pub struct Selected {
 }
 
 impl ProjectVersion {
+    /// Projetos obrigatórios que o Modrinth identifica.
+    pub fn requires(&self) -> Vec<String> {
+        self.dependencies
+            .iter()
+            .filter(|dependency| dependency.dependency_type == "required")
+            .filter_map(|dependency| dependency.project_id.clone())
+            .collect()
+    }
+
     pub fn file(&self) -> Result<&VersionFile> {
         self.files
             .iter()
@@ -243,6 +258,42 @@ impl Modrinth {
         self.get(&format!("version/{id}"), &[]).await
     }
 
+    /// Dos arquivos, os que não são os mais novos que servem na instância.
+    /// Pode incluir versões de teste.
+    pub async fn outdated(
+        &self,
+        hashes: &[String],
+        kind: ProjectType,
+        target: &Target,
+    ) -> Result<HashSet<String>> {
+        if hashes.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let mut query = json!({
+            "hashes": hashes,
+            "algorithm": "sha1",
+            "game_versions": [target.minecraft],
+        });
+        if kind == ProjectType::Mod {
+            query["loaders"] = json!(target.loaders());
+        }
+        let found: HashMap<String, ProjectVersion> = self
+            .downloader
+            .client()
+            .post(format!("{API}/version_files/update"))
+            .json(&query)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(found
+            .into_iter()
+            .filter(|(hash, latest)| latest.files.iter().all(|file| file.hashes.sha1 != *hash))
+            .map(|(hash, _)| hash)
+            .collect())
+    }
+
     /// Versão mais nova que serve, preferindo as estáveis.
     pub async fn best_version(
         &self,
@@ -250,6 +301,29 @@ impl Modrinth {
         kind: ProjectType,
         target: Option<&Target>,
     ) -> Result<ProjectVersion> {
+        pick(self.versions(project, kind, target).await?)
+            .ok_or_else(|| Error::NoCompatibleVersion(project.to_owned()))
+    }
+
+    /// Versões mais novas que a instalada, a começar pela recomendada. Vazio
+    /// se não houver uma melhor.
+    pub async fn newer(
+        &self,
+        project: &str,
+        kind: ProjectType,
+        target: Option<&Target>,
+        current: &str,
+    ) -> Result<Vec<ProjectVersion>> {
+        Ok(newer(self.versions(project, kind, target).await?, current))
+    }
+
+    /// Versões que servem, da mais nova para a mais antiga.
+    async fn versions(
+        &self,
+        project: &str,
+        kind: ProjectType,
+        target: Option<&Target>,
+    ) -> Result<Vec<ProjectVersion>> {
         let mut query = Vec::new();
         if let Some(target) = target {
             query.push(("game_versions", json!([target.minecraft]).to_string()));
@@ -257,10 +331,8 @@ impl Modrinth {
                 query.push(("loaders", json!(target.loaders()).to_string()));
             }
         }
-        let all: Vec<ProjectVersion> = self
-            .get(&format!("project/{project}/version"), &query)
-            .await?;
-        pick(all).ok_or_else(|| Error::NoCompatibleVersion(project.to_owned()))
+        self.get(&format!("project/{project}/version"), &query)
+            .await
     }
 
     /// Escolhe a versão de um projeto e de tudo que ele exige, pulando as
@@ -300,6 +372,12 @@ impl Modrinth {
                 .best_version(&info.id, info.project_type, Some(target))
                 .await
             {
+                // O Quilt também abre a API do Fabric, que existe em mais versões.
+                Err(Error::NoCompatibleVersion(_)) if info.id == QUILT_API => {
+                    seen.insert(info.id);
+                    queue.push_back((Some(FABRIC_API.to_owned()), None));
+                    continue;
+                }
                 Err(Error::NoCompatibleVersion(_)) => {
                     return Err(Error::NoCompatibleVersion(info.title));
                 }
@@ -332,10 +410,31 @@ impl Modrinth {
     }
 }
 
-/// A API devolve da mais nova para a mais antiga.
+/// Posição da recomendada; a API devolve da mais nova para a mais antiga.
+fn recommended(all: &[ProjectVersion]) -> usize {
+    all.iter()
+        .position(|v| v.version_type == "release")
+        .unwrap_or(0)
+}
+
 fn pick(all: Vec<ProjectVersion>) -> Option<ProjectVersion> {
-    let stable = all.iter().position(|v| v.version_type == "release");
-    all.into_iter().nth(stable.unwrap_or(0))
+    let best = recommended(&all);
+    all.into_iter().nth(best)
+}
+
+fn newer(mut all: Vec<ProjectVersion>, current: &str) -> Vec<ProjectVersion> {
+    let best = recommended(&all);
+    let here = all
+        .iter()
+        .position(|v| v.id == current)
+        .unwrap_or(all.len());
+    // Quem usa uma versão de teste não volta para uma estável mais antiga.
+    all.truncate(here);
+    let mut found: Vec<_> = all.into_iter().skip(best).collect();
+    if let Some(kind) = found.first().map(|v| v.version_type.clone()) {
+        found.retain(|v| v.version_type == kind);
+    }
+    found
 }
 
 /// Índice dentro de um `.mrpack`.
@@ -435,6 +534,8 @@ mod tests {
             project_id: "p".into(),
             version_number: id.into(),
             version_type: kind.into(),
+            changelog: None,
+            game_versions: Vec::new(),
             dependencies: Vec::new(),
             files: Vec::new(),
         };
@@ -445,5 +546,22 @@ mod tests {
         ]);
         assert_eq!(best.unwrap().id, "2");
         assert_eq!(pick(vec![version("3", "beta")]).unwrap().id, "3");
+
+        let all = || {
+            vec![
+                version("5", "beta"),
+                version("4", "release"),
+                version("3", "beta"),
+                version("2", "release"),
+                version("1", "release"),
+            ]
+        };
+        let ids = |current: &str| -> Vec<String> {
+            newer(all(), current).into_iter().map(|v| v.id).collect()
+        };
+        assert_eq!(ids("1"), ["4", "2"]);
+        assert_eq!(ids("3"), ["4"]);
+        assert!(ids("4").is_empty());
+        assert!(ids("5").is_empty());
     }
 }

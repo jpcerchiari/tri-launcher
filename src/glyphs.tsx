@@ -83,6 +83,24 @@ const bars = (filled: number) =>
   );
 export const memoryGlyphs = [bars(1), bars(2), bars(3)] as const;
 
+export const levelGlyphs = {
+  quality: glyph(
+    <>
+      <path {...soft} d="M7 4h10l4 5.5L12 20.5 3 9.5z" />
+      <path d="M3 9.5h18M9 9.5l3 11 3-11L12 4z" />
+    </>,
+    big,
+  ),
+  balanced: glyph(
+    <>
+      <path d="M12 3.5v17M8 20.5h8M5 6.5h14" />
+      <path {...soft} d="M2 14 5 6.5 8 14a3 3 0 0 1-6 0zM16 14l3-7.5 3 7.5a3 3 0 0 1-6 0z" />
+    </>,
+    big,
+  ),
+  fast: glyph(<path {...soft} d="M13.5 2.5 4.5 13.5H11l-1 8 9.5-11.5H13z" />, big),
+};
+
 export const windowGlyph = glyph(
   <>
     <rect x="3" y="5" width="18" height="14" rx="2" />
