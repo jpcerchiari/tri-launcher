@@ -14,9 +14,11 @@ import {
 } from "../api";
 import { Hero, HeroText, ProgressBar } from "../Hero";
 import { Player } from "../Player";
+import { RecentPlaces } from "../Places";
 import { CrashNotice } from "../Problems";
 import { Scene } from "../Scene";
 import { biomeOf } from "../scene";
+import { playTime } from "../time";
 import { Button, Dialog, TextField, inputClass } from "../ui";
 import type { Run } from "../useLauncher";
 
@@ -90,7 +92,7 @@ function InstanceDetails(props: { instance: Instance; data: Snapshot; progress?:
   }
   return (
     <>
-      {`Minecraft ${describe(instance)}, ${when(instance.last_played)}`}
+      {`Minecraft ${describe(instance)}, ${when(instance.last_played)}${played(instance)}`}
       {!data.can_play && (
         <span className="mt-1 block">Para jogar, entre com sua conta Microsoft.</span>
       )}
@@ -130,6 +132,10 @@ export function InstanceHero(props: Parameters<typeof InstanceActions>[0]) {
       <InstanceActions {...props} />
     </Hero>
   );
+}
+
+function played({ played }: Instance) {
+  return played < 60 ? "" : `, ${playTime(played)} de jogo`;
 }
 
 function when(seconds: number | null) {
@@ -302,7 +308,7 @@ export function Instances(props: {
                   />
                 </div>
               </div>
-              <div className="mt-6 mb-9 flex flex-wrap items-center gap-3">
+              <div className="mt-6 mb-7 flex flex-wrap items-center gap-3">
                 <InstanceActions instance={selected} data={data} progress={progress} run={run}>
                   <Button
                     variant="glass"
@@ -321,6 +327,7 @@ export function Instances(props: {
                   </Button>
                 </div>
               </div>
+              <RecentPlaces data={data} run={run} onSelect={props.onSelect} />
             </div>
             <ul className="grid shrink-0 grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-3 gap-y-4 pt-1 pb-8">
               {byRecent(data.instances).map((instance) => (

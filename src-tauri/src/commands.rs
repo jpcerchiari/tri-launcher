@@ -11,6 +11,7 @@ use launcher_core::{
     instances::Instance,
     loaders::{self, Kind, Loader, LoaderVersion},
     modrinth::{Details, ProjectType, SearchPage, Target},
+    places::{self, Join, Place, Players},
     settings::{Settings, Theme},
     skins::Skin,
     version::Manifest,
@@ -359,6 +360,24 @@ pub fn apply_config(app: AppHandle, id: String) {
     games::apply_config(&app, id);
 }
 
+/// Mundos e servidores de uma instância ou, sem ela, os recentes de todas.
+#[tauri::command]
+pub async fn list_places(state: State<'_, AppState>, id: Option<String>) -> Reply<Vec<Place>> {
+    let (instances, paths) = (state.instances.clone(), state.paths.clone());
+    tauri::async_runtime::spawn_blocking(move || match id {
+        Some(id) => Ok(places::of(&instances, &paths, &instances.get(&id)?)),
+        None => places::recent(&instances, &paths, 4),
+    })
+    .await
+    .map_err(text)?
+    .map_err(text)
+}
+
+#[tauri::command]
+pub async fn ping_server(address: String) -> Reply<Players> {
+    places::ping(&address).await.map_err(text)
+}
+
 /// Aplica a correção de um dos problemas que derrubaram o jogo.
 #[tauri::command]
 pub async fn fix_problem(
@@ -399,8 +418,8 @@ pub async fn fix_problem(
 }
 
 #[tauri::command]
-pub fn play(app: AppHandle, id: String) {
-    games::play(&app, id);
+pub fn play(app: AppHandle, id: String, join: Option<Join>) {
+    games::play(&app, id, join);
 }
 
 #[tauri::command]

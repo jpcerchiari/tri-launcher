@@ -31,6 +31,7 @@ const instance: api.Instance = {
   memory_mb: null,
   jvm_args: [],
   last_played: null,
+  played: 0,
   new: true,
 };
 const hit: api.Hit = {
@@ -76,6 +77,8 @@ beforeEach(() => {
   document.documentElement.dataset.theme = "dark";
   vi.mocked(api.snapshot).mockResolvedValue(snapshot);
   vi.mocked(api.saveTheme).mockResolvedValue();
+  vi.mocked(api.listPlaces).mockResolvedValue([]);
+  vi.mocked(api.pingServer).mockRejectedValue("fora");
   vi.mocked(api.saveConfig).mockResolvedValue();
   vi.mocked(api.deleteInstance).mockResolvedValue();
   vi.mocked(api.readLog).mockResolvedValue([]);
@@ -329,6 +332,26 @@ test("corrige pela inicial o que derrubou o jogo", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Corrigir" }));
   fireEvent.click(screen.getByRole("button", { name: "Instalar Fabric API" }));
   expect(api.fixProblem).toHaveBeenCalledWith("mundo", fix);
+});
+
+test("mostra servidores com jogadores e entra direto pela instância certa", async () => {
+  const join = { kind: "server" as const, target: "play.exemplo.com" };
+  vi.mocked(api.play).mockResolvedValue();
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    can_play: true,
+    instances: [{ ...instance, played: 7300 }],
+  });
+  vi.mocked(api.listPlaces).mockResolvedValue([
+    { instance: "mundo", join, name: "Exemplo", icon: null, last_played: null, direct: true },
+  ]);
+  vi.mocked(api.pingServer).mockResolvedValue({ online: 1234, max: 5000, icon: null });
+  render(<App />);
+  const card = await screen.findByRole("button", { name: /Exemplo/ });
+  await vi.waitFor(() => expect(card.textContent).toContain("1.234 online"));
+  expect(screen.getByText(/2 h de jogo/)).toBeTruthy();
+  fireEvent.click(card);
+  expect(api.play).toHaveBeenCalledWith("mundo", join);
 });
 
 test("traduz teclas e botões para os nomes do jogo", () => {

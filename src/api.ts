@@ -72,7 +72,31 @@ export interface Instance {
   memory_mb: number | null;
   jvm_args: string[];
   last_played: number | null;
+  /** Segundos de jogo. */
+  played: number;
   new: boolean;
+}
+
+/** Mundo (pasta) ou servidor (endereço) onde entrar ao abrir o jogo. */
+export interface Join {
+  kind: "world" | "server";
+  target: string;
+}
+
+export interface Place {
+  instance: string;
+  join: Join;
+  name: string;
+  icon: string | null;
+  last_played: number | null;
+  /** O jogo abre já dentro dele, sem passar pelo menu. */
+  direct: boolean;
+}
+
+export interface Players {
+  online: number;
+  max: number;
+  icon: string | null;
 }
 
 export interface Skin {
@@ -197,7 +221,10 @@ export const duplicateInstance = (id: string) => invoke<string>("duplicate_insta
 export const deleteInstance = (id: string) => invoke<void>("delete_instance", { id });
 export const openInstanceFolder = (id: string) => invoke<void>("open_instance_folder", { id });
 export const applyConfig = (id: string) => invoke<void>("apply_config", { id });
-export const play = (id: string) => invoke<void>("play", { id });
+export const play = (id: string, join: Join | null = null) => invoke<void>("play", { id, join });
+/** Sem instância, os recentes de todas. */
+export const listPlaces = (id: string | null) => invoke<Place[]>("list_places", { id });
+export const pingServer = (address: string) => invoke<Players>("ping_server", { address });
 export const fixProblem = (id: string, fix: Fix) => invoke<void>("fix_problem", { id, fix });
 export const stop = (id: string) => invoke<void>("stop", { id });
 export const readLog = (id: string) => invoke<string[]>("log", { id });

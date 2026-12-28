@@ -3,7 +3,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,9 @@ pub struct Instance {
     pub jvm_args: Vec<String>,
     #[serde(default)]
     pub last_played: Option<u64>,
+    /// Tempo de jogo, em segundos.
+    #[serde(default)]
+    pub played: u64,
     /// A config universal ainda será aplicada, na primeira abertura.
     #[serde(default)]
     pub new: bool,
@@ -102,6 +105,7 @@ impl Instances {
             memory_mb: config.memory_mb,
             jvm_args: config.jvm_args.clone(),
             last_played: None,
+            played: 0,
             new: true,
         };
         self.save(&instance)?;
@@ -124,11 +128,18 @@ impl Instances {
         self.save(&instance)
     }
 
+    pub fn add_played(&self, id: &str, time: Duration) -> Result<()> {
+        let mut instance = self.get(id)?;
+        instance.played += time.as_secs();
+        self.save(&instance)
+    }
+
     pub fn duplicate(&self, id: &str) -> Result<Instance> {
         let mut copy = self.get(id)?;
         copy.name = format!("{} (cópia)", copy.name);
         copy.id = self.free_id(&copy.name)?;
         copy.last_played = None;
+        copy.played = 0;
         let source = self.game_dir(id)?;
         if source.exists() {
             copy_dir(&source, &self.game_dir(&copy.id)?)?;
@@ -264,6 +275,10 @@ mod tests {
         assert!(!all.game_dir(&b.id).unwrap().exists());
 
         all.mark_played(&b.id).unwrap();
+        all.add_played(&b.id, Duration::from_secs(90)).unwrap();
+        all.add_played(&b.id, Duration::from_secs(30)).unwrap();
+        assert_eq!(all.get(&b.id).unwrap().played, 120);
+        assert_eq!(all.get(&copy.id).unwrap().played, 0);
         let list = all.list().unwrap();
         assert_eq!(list.len(), 3);
         assert_eq!(list[0].id, b.id);

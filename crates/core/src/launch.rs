@@ -13,6 +13,7 @@ use crate::{
     error::IoContext,
     install::{Installed, blocking, link_or_copy},
     paths::Paths,
+    places::{Join, split_address},
     version::flatten,
 };
 
@@ -41,6 +42,8 @@ pub struct Options {
     /// Substituem os argumentos padrão da versão, como no launcher oficial.
     pub jvm_args: Vec<String>,
     pub demo: bool,
+    /// Entra direto em um mundo ou servidor.
+    pub join: Option<Join>,
 }
 
 /// Argumentos do Java, da classe principal e do jogo, nessa ordem.
@@ -51,7 +54,22 @@ pub fn arguments(
     options: &Options,
 ) -> Vec<String> {
     let version = &installed.version;
-    let features: &[&str] = if options.demo { &["is_demo_user"] } else { &[] };
+    let (world, server) = match &options.join {
+        Some(Join::World(folder)) => (folder.as_str(), ""),
+        Some(Join::Server(address)) => ("", address.as_str()),
+        None => ("", ""),
+    };
+    let mut features = Vec::new();
+    if options.demo {
+        features.push("is_demo_user");
+    }
+    if !world.is_empty() {
+        features.push("is_quick_play_singleplayer");
+    }
+    if !server.is_empty() {
+        features.push("is_quick_play_multiplayer");
+    }
+    let features = features.as_slice();
     let text = |path: &Path| path.to_string_lossy().into_owned();
     let classpath = installed
         .classpath
@@ -85,6 +103,8 @@ pub fn arguments(
         ("library_directory", text(&paths.libraries())),
         ("classpath_separator", ":".to_owned()),
         ("classpath", classpath),
+        ("quickPlaySingleplayer", world.to_owned()),
+        ("quickPlayMultiplayer", server.to_owned()),
         ("launcher_name", "tri-launcher".to_owned()),
         ("launcher_version", env!("CARGO_PKG_VERSION").to_owned()),
     ]);
@@ -136,6 +156,17 @@ pub fn arguments(
     }
     if let Some(args) = &version.arguments {
         out.extend(flatten(&args.game, features).into_iter().map(fill));
+    }
+    // Antes da 1.20 havia só a entrada direta em servidores.
+    let named = out.iter().any(|arg| arg == "--username");
+    if !server.is_empty() && named && !out.iter().any(|arg| arg == "--quickPlayMultiplayer") {
+        let (host, port) = split_address(server);
+        out.extend([
+            "--server".to_owned(),
+            host,
+            "--port".to_owned(),
+            port.to_string(),
+        ]);
     }
     out
 }
@@ -276,6 +307,36 @@ mod tests {
             ..Options::default()
         };
         assert_eq!(build(json, &custom)[..2], ["-XX:+UseG1GC", "-cp"]);
+    }
+
+    #[test]
+    fn opens_straight_into_a_server_or_world() {
+        let join = |join| Options {
+            join: Some(join),
+            ..Options::default()
+        };
+        let server = join(Join::Server("Play.Exemplo.com:25570".into()));
+        let world = join(Join::World("meu mundo".into()));
+        let old = r#"{"id":"1.8.9","mainClass":"Main","libraries":[],
+            "minecraftArguments":"--username ${auth_player_name}"}"#;
+        assert!(build(old, &server).ends_with(&[
+            "--server".into(),
+            "play.exemplo.com".into(),
+            "--port".into(),
+            "25570".into()
+        ]));
+        assert!(build(old, &world).ends_with(&["--username".into(), "Jogador".into()]));
+        let new = r#"{"id":"1.21","mainClass":"Main","libraries":[],"arguments":{"jvm":["-cp"],"game":[
+            "--username","${auth_player_name}",
+            {"rules":[{"action":"allow","features":{"is_quick_play_singleplayer":true}}],
+             "value":["--quickPlaySingleplayer","${quickPlaySingleplayer}"]},
+            {"rules":[{"action":"allow","features":{"is_quick_play_multiplayer":true}}],
+             "value":["--quickPlayMultiplayer","${quickPlayMultiplayer}"]}]}}"#;
+        let end = |option: &str, value: &str| ["Jogador".into(), option.into(), value.into()];
+        assert!(build(new, &world).ends_with(&end("--quickPlaySingleplayer", "meu mundo")));
+        assert!(
+            build(new, &server).ends_with(&end("--quickPlayMultiplayer", "Play.Exemplo.com:25570"))
+        );
     }
 
     #[test]

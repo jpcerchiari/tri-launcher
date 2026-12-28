@@ -8,6 +8,7 @@ publish.workspace = true
 base64 = "0.23"
 flate2 = "1"
 futures-util = "0.3"
+hickory-resolver = { version = "0.26.4", default-features = false, features = ["system-config", "tokio"] }
 keyring = { version = "3", features = ["async-secret-service", "crypto-rust", "tokio"] }
 reqwest = { version = "0.13", features = ["form", "json", "stream"] }
 serde = { version = "1", features = ["derive"] }

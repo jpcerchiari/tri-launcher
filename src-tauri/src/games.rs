@@ -5,7 +5,7 @@ use std::{
     os::unix::process::ExitStatusExt,
     process::{ExitStatus, Stdio},
     sync::{Mutex, MutexGuard},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use launcher_core::{
@@ -18,6 +18,7 @@ use launcher_core::{
     instances::Instance,
     launch::{Options, Session, launch},
     logs::LogParser,
+    places::{self, Join},
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -209,7 +210,7 @@ pub fn changed(app: &AppHandle) {
     let _ = app.emit("changed", ());
 }
 
-pub fn play(app: &AppHandle, id: String) {
+pub fn play(app: &AppHandle, id: String, join: Option<Join>) {
     run(app, id, |app, id, stop| async move {
         let state = app.state::<AppState>();
         let session = session(&state).await?;
@@ -219,7 +220,7 @@ pub fn play(app: &AppHandle, id: String) {
         state
             .instances
             .first_run(&mut instance, &installed, &config)?;
-        play_installed(&app, &instance, &installed, &session, stop).await
+        play_installed(&app, &instance, &installed, &session, join, stop).await
     });
 }
 
@@ -347,6 +348,7 @@ async fn play_installed(
     instance: &Instance,
     installed: &Installed,
     session: &Session,
+    join: Option<Join>,
     stop: oneshot::Receiver<()>,
 ) -> Result<Option<Failure>> {
     let state = app.state::<AppState>();
@@ -356,13 +358,17 @@ async fn play_installed(
         memory_mb: instance.memory_mb,
         jvm_args: instance.jvm_args.clone(),
         demo: demo(),
+        join,
     };
+    let (started, clock) = (SystemTime::now(), Instant::now());
     let child = launch(installed, &state.paths, session, &options).await?;
     state.instances.mark_played(id)?;
     let ended = watch(app, id, &instance.name, child, stop, || {
         LogParser::new(session)
     })
     .await;
+    // Não conta o tempo com o computador suspenso.
+    state.instances.add_played(id, clock.elapsed())?;
     let Some(status) = ended else {
         return Ok(None);
     };
@@ -379,6 +385,7 @@ async fn play_installed(
             success: status.success(),
             signal: status.signal(),
         },
+        started,
         crate::commands::total_memory_mb() as u32,
     )
     .await;
@@ -568,6 +575,11 @@ fn pump(
             }
             {
                 let state = app.state::<AppState>();
+                if let Some(address) = lines.iter().rev().find_map(|line| places::joining(line))
+                    && let Err(e) = places::mark_joined(&state.instances, &id, &address)
+                {
+                    eprintln!("não foi possível anotar o servidor: {e}");
+                }
                 let mut logs = state.games.logs.lock().unwrap();
                 let log = logs.entry(id.clone()).or_default();
                 log.extend(lines.iter().cloned());

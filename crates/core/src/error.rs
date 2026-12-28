@@ -52,6 +52,8 @@ pub enum Error {
     NotBedrockContent,
     #[error("o conteúdo do arquivo é grande demais")]
     TooBig,
+    #[error("o servidor não respondeu")]
+    ServerOffline,
     #[error("a instância não existe mais")]
     UnknownInstance,
     #[error("dê um nome à instância")]

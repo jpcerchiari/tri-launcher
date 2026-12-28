@@ -11,6 +11,7 @@ import {
   readLog,
   updateInstance,
 } from "../api";
+import { PlaceList } from "../Places";
 import { Problems } from "../Problems";
 import { Button, Dialog, MemoryCard, Tabs, TextField } from "../ui";
 import type { Run } from "../useLauncher";
@@ -106,6 +107,7 @@ function Settings(props: { instance: Instance; totalMemoryMb: number; busy: bool
 
 const tabs = [
   { value: "content", label: "Conteúdo" },
+  { value: "places", label: "Mundos" },
   { value: "settings", label: "Ajustes" },
   { value: "log", label: "Log" },
 ] as const;
@@ -155,6 +157,7 @@ export function InstanceDetail(props: {
         {tab === "content" && (
           <ContentList instance={instance} busy={busy} run={run} onExplore={props.onExplore} />
         )}
+        {tab === "places" && <PlaceList id={instance.id} data={data} run={run} />}
         {tab === "settings" && (
           <>
             <Settings

@@ -1,0 +1,215 @@
+import { useEffect, useState } from "react";
+import {
+  type Join,
+  type Place,
+  type Players,
+  type Snapshot,
+  listPlaces,
+  pingServer,
+  play,
+} from "./api";
+import { Button } from "./ui";
+import type { Run } from "./useLauncher";
+
+const number = new Intl.NumberFormat("pt-BR");
+/** Intervalo para perguntar de novo quem está online. */
+const REFRESH = 60_000;
+
+const keyOf = (place: Place) => `${place.instance} ${place.join.kind} ${place.join.target}`;
+
+/** Mundos e servidores de uma instância ou, sem ela, os recentes de todas. */
+function usePlaces(id: string | null, data: Snapshot) {
+  const [places, setPlaces] = useState<Place[] | null>(null);
+  // Eles mudam quando um jogo fecha ou uma instância entra ou sai.
+  const version = JSON.stringify([
+    data.instances.map(({ id, played }) => [id, played]),
+    Object.keys(data.status),
+  ]);
+  useEffect(() => {
+    let open = true;
+    listPlaces(id).then(
+      (found) => open && setPlaces(found),
+      () => open && setPlaces([]),
+    );
+    return () => {
+      open = false;
+    };
+  }, [id, version]);
+  return places;
+}
+
+/** `null` é um servidor que não respondeu; ausente, um que ainda vai responder. */
+function usePlayers(places: Place[] | null) {
+  const [players, setPlayers] = useState<Record<string, Players | null>>({});
+  const addresses = (places ?? [])
+    .filter(({ join }) => join.kind === "server")
+    .map(({ join }) => join.target)
+    .join("\n");
+  useEffect(() => {
+    if (!addresses) return;
+    let open = true;
+    const ask = () => {
+      if (document.hidden) return;
+      for (const address of addresses.split("\n")) {
+        const set = (value: Players | null) =>
+          open && setPlayers((all) => ({ ...all, [address]: value }));
+        pingServer(address).then(set, () => set(null));
+      }
+    };
+    ask();
+    const timer = setInterval(ask, REFRESH);
+    return () => {
+      open = false;
+      clearInterval(timer);
+    };
+  }, [addresses]);
+  return players;
+}
+
+function online(players: Players | null | undefined) {
+  if (players === undefined) return "Consultando…";
+  return players ? `${number.format(players.online)} online` : "Fora do ar";
+}
+
+function Icon({ kind, src }: { kind: Join["kind"]; src: string | null | undefined }) {
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        className="size-10 shrink-0 rounded-md object-cover [image-rendering:pixelated]"
+      />
+    );
+  }
+  return (
+    <span className="grid size-10 shrink-0 place-items-center rounded-md bg-accent/20 text-accent">
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        className="size-5 fill-none stroke-current stroke-2 [stroke-linejoin:round]"
+      >
+        {kind === "server" ? (
+          <path d="M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01" strokeLinecap="round" />
+        ) : (
+          <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
+        )}
+      </svg>
+    </span>
+  );
+}
+
+/** Se dá para entrar agora, e por que não daria. */
+function blocked(data: Snapshot, place: Place) {
+  if (!data.can_play) return "Entre com sua conta Microsoft";
+  if (data.status[place.instance]) return "Esta instância está em uso";
+  return undefined;
+}
+
+/** Fileira da página inicial, para voltar ao jogo com um clique. */
+export function RecentPlaces(props: {
+  data: Snapshot;
+  run: Run;
+  onSelect: (instance: string) => void;
+}) {
+  const { data, run } = props;
+  const places = usePlaces(null, data);
+  const players = usePlayers(places);
+  if (!places?.length) return null;
+  return (
+    <section className="mb-7">
+      <h2 className="mb-2.5 text-[13px] text-white/75">Continuar de onde parou</h2>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {places.map((place) => {
+          const { join, name } = place;
+          const reason = blocked(data, place);
+          const instance = data.instances.find(({ id }) => id === place.instance)?.name;
+          const count = players[join.target];
+          const isServer = join.kind === "server";
+          return (
+            <li key={keyOf(place)} className="min-w-0">
+              <button
+                type="button"
+                disabled={Boolean(reason)}
+                title={
+                  reason ??
+                  (place.direct ? undefined : "O jogo abre no menu; esta versão não entra direto")
+                }
+                onClick={() => {
+                  props.onSelect(place.instance);
+                  void run(play(place.instance, join));
+                }}
+                className="flex w-full items-center gap-3 rounded-lg border border-white/15 bg-[#07090c]/60 p-2 text-left text-white transition enabled:hover:border-white/50 enabled:active:scale-[0.98]"
+              >
+                <Icon kind={join.kind} src={(isServer && count?.icon) || place.icon} />
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] font-semibold">{name}</span>
+                  <span className="block truncate text-xs text-white/65 tabular-nums">
+                    {isServer ? `${online(count)}, ${instance}` : instance}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Todos os mundos e servidores de uma instância. */
+export function PlaceList({ id, data, run }: { id: string; data: Snapshot; run: Run }) {
+  const places = usePlaces(id, data);
+  const players = usePlayers(places);
+  if (!places) return null;
+  if (places.length === 0) {
+    return (
+      <p className="rounded-xl border border-line bg-card p-8 text-center text-[13px] text-muted">
+        Os mundos e os servidores que você salvar no jogo aparecem aqui.
+      </p>
+    );
+  }
+  const groups = [
+    { kind: "world", title: "Mundos" },
+    { kind: "server", title: "Servidores" },
+  ];
+  return groups.map(({ kind, title }) => {
+    const shown = places.filter(({ join }) => join.kind === kind);
+    if (shown.length === 0) return null;
+    return (
+      <section key={kind} className="mb-8">
+        <h2 className="mb-3 text-[17px]">{title}</h2>
+        <ul className="divide-y divide-line rounded-xl border border-line bg-card">
+          {shown.map((place) => {
+            const { join, name, last_played } = place;
+            const count = players[join.target];
+            const reason = blocked(data, place);
+            const date =
+              last_played &&
+              new Date(last_played * 1000).toLocaleDateString("pt-BR", { dateStyle: "medium" });
+            return (
+              <li key={keyOf(place)} className="flex items-center gap-3 p-3">
+                <Icon kind={join.kind} src={count?.icon || place.icon} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14px] font-semibold">{name}</p>
+                  <p className="truncate text-xs text-muted tabular-nums">
+                    {kind === "server"
+                      ? `${count ? `${online(count)} de ${number.format(count.max)}` : online(count)}, ${join.target}`
+                      : date && `Jogado em ${date}`}
+                  </p>
+                </div>
+                <Button
+                  aria-label={`Entrar em ${name}`}
+                  disabled={Boolean(reason)}
+                  title={reason}
+                  onClick={() => void run(play(id, join))}
+                >
+                  {place.direct ? "Entrar" : "Abrir o jogo"}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  });
+}

@@ -2,6 +2,7 @@ import { useReducedMotion } from "motion/react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { type Skin, type Snapshot } from "./api";
 import { AccountsDialog } from "./pages/Accounts";
+import { playTime } from "./time";
 import {
   type Model,
   type Pose,
@@ -169,6 +170,7 @@ export function Player({ data, run }: { data: Snapshot; run: Run }) {
   const { accounts, active } = data.accounts;
   const account = accounts.find(({ uuid }) => uuid === active);
   const { canvas, rotate } = usePlayer(useModel(account?.uuid ?? null));
+  const total = data.instances.reduce((sum, { played }) => sum + played, 0);
   const [choosing, setChoosing] = useState(false);
   const drag = useRef<{ x: number; y: number; far: boolean } | null>(null);
   const dragged = useRef(false);
@@ -218,6 +220,11 @@ export function Player({ data, run }: { data: Snapshot; run: Run }) {
         <span className="truncate">{account ? account.username : "Entrar"}</span>
         {account && <span className="font-medium text-white/65">Trocar</span>}
       </Button>
+      {data.instances.length > 1 && total >= 60 && (
+        <p className="mt-2 text-xs text-white/65 tabular-nums">
+          {playTime(total)} de jogo no total
+        </p>
+      )}
       {choosing && <AccountsDialog data={data} run={run} onClose={() => setChoosing(false)} />}
     </div>
   );

@@ -133,6 +133,8 @@ fn main() {
             commands::apply_config,
             commands::play,
             commands::fix_problem,
+            commands::list_places,
+            commands::ping_server,
             commands::stop,
             commands::log,
             commands::login,

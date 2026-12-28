@@ -5,6 +5,7 @@ use std::{
     fs,
     io::{Read, Seek, SeekFrom},
     path::Path,
+    time::SystemTime,
 };
 
 use serde::{Deserialize, Serialize};
@@ -100,13 +101,21 @@ pub async fn diagnose(
     game_dir: &Path,
     output: &[String],
     exit: Exit,
+    started: SystemTime,
     total_memory_mb: u32,
 ) -> Vec<Problem> {
     let mut log = output.join("\n");
     // A saída guardada só tem o fim do log. A saída normal do jogo não é uma
     // falha, a não ser que ele tenha parado na tela de erro do Forge.
-    log.push('\n');
-    log.push_str(&read_end(&game_dir.join("logs/latest.log")));
+    let file = game_dir.join("logs/latest.log");
+    // O jogo pode ter caído antes de escrever o dele; o que está lá é antigo.
+    if fs::metadata(&file)
+        .and_then(|data| data.modified())
+        .is_ok_and(|changed| changed >= started)
+    {
+        log.push('\n');
+        log.push_str(&read_end(&file));
+    }
     let causes = find(&log, exit);
     if causes.is_empty() {
         return Vec::new();
