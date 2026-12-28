@@ -1,7 +1,8 @@
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef } from "react";
-import { type BiomeName, drawScene, hash } from "./scene";
+import { paintScene } from "./paint";
+import { type BiomeName, hash } from "./scene";
 
 /** Paisagem decorativa que ocupa todo o elemento pai. */
 export function Scene(props: { biome: BiomeName; seed: string; tile: number }) {
@@ -13,26 +14,30 @@ export function Scene(props: { biome: BiomeName; seed: string; tile: number }) {
     const canvas = ref.current;
     if (!canvas || typeof ResizeObserver === "undefined") return;
     let timer = 0;
-    const draw = () => {
+    let latest = 0;
+    const draw = async () => {
       const { clientWidth: width, clientHeight: height } = canvas;
-      const context = canvas.getContext("2d");
-      if (!context || !width || !height) return;
+      if (!width || !height) return;
       // Mais que isso não aparece e custaria RAM em telas de alta densidade.
       const ratio = Math.min(1.5, window.devicePixelRatio);
-      canvas.width = width * ratio;
-      canvas.height = height * ratio;
-      context.scale(ratio, ratio);
-      drawScene(context, width, height, { biome, seed, tile });
+      const turn = ++latest;
+      const bitmap = await paintScene({ width, height, ratio, biome, seed, tile });
+      if (turn === latest) {
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+      }
+      bitmap.close();
     };
     let first = true;
     const observer = new ResizeObserver(() => {
       clearTimeout(timer);
-      if (first) draw();
-      else timer = window.setTimeout(draw, 120);
+      timer = window.setTimeout(() => void draw().catch(console.error), first ? 0 : 120);
       first = false;
     });
     observer.observe(canvas);
     return () => {
+      latest = -1;
       clearTimeout(timer);
       observer.disconnect();
     };

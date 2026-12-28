@@ -12,7 +12,7 @@ Uma etapa só conta como pronta quando o critério é verificado.
 | 6 | Fabric, Quilt, NeoForge e Forge | cada um abre com um mod de teste | pronto: Fabric e NeoForge 26.4.1, Quilt 1.21.1, Forge 1.8.9 e 1.20.1 |
 | 7 | Modrinth: mods, modpacks, resource packs, shaders | instalar, atualizar e desfazer um modpack funciona | pronto: Fabulously Optimized 14.1.1 para 15.0.0 e de volta |
 | 8 | Bedrock para Windows via Proton | instala e abre com uma conta que tem o jogo | escrito e testado com um motor falso; falta testar o motor real, com conta e GPU |
-| 9 | Acabamento: movimento, teclado, sons, bandeja | tudo navegável por teclado; RAM e abertura medidas de novo | pronto: ~232 MB (com 6 instâncias) e ~0,8 s no ambiente de teste, sem GPU; falta medir em um PC real |
+| 9 | Acabamento: movimento, teclado, sons, bandeja | tudo navegável por teclado; RAM e abertura medidas de novo | pronto: ~204 MB (com 6 instâncias) e ~0,75 s no ambiente de teste, sem GPU; falta medir em um PC real |
 | 10 | CurseForge | um modpack com mod bloqueado orienta e conclui | falta a chave da API |
 
 Fora da primeira versão: importar de outros launchers e backup de mundos.
@@ -27,6 +27,8 @@ O login precisa de um app registrado no Azure e liberado para a API do Minecraft
 
 - **Só Linux por enquanto.** Janela normal, sem paleta nem atalho global.
 - **DMABUF do WebKitGTK desligado.** Em ambiente virtual sem GPU, a RAM caiu de ~350 MB para ~194 MB. Por isso, nada de `backdrop-filter`.
+- **JIT do JavaScript desligado.** Poupa uns 20 MB e não muda a abertura nem a fluidez medidas.
+- **Paisagens desenhadas em um worker** encerrado logo depois, para devolver a memória temporária do desenho.
 - **Bedrock pela versão do Windows**, porque a licença "Java & Bedrock" para PC não vale para a versão Android.
 - **Config universal só entra em instâncias novas.** Nas existentes, apenas pelo botão de aplicar, com backup.
 - **Sem SQLite por enquanto.** Um `instance.json` por pasta basta e pode ser lido e copiado à mão.

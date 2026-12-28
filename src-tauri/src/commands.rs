@@ -432,6 +432,7 @@ fn open(target: &str) -> Reply<()> {
     let mut child = Command::new("xdg-open")
         .arg(target)
         .env_remove("WEBKIT_DISABLE_DMABUF_RENDERER")
+        .env_remove("JSC_useJIT")
         .spawn()
         .map_err(|e| format!("não foi possível abrir {target}: {e}"))?;
     std::thread::spawn(move || child.wait());

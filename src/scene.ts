@@ -178,7 +178,7 @@ const css = (a: Rgb, alpha = 1) =>
   `rgb(${Math.min(255, a[0] | 0)} ${Math.min(255, a[1] | 0)} ${Math.min(255, a[2] | 0)} / ${alpha})`;
 
 export function drawScene(
-  context: CanvasRenderingContext2D,
+  context: OffscreenCanvasRenderingContext2D,
   width: number,
   height: number,
   { biome: name, seed, tile }: { biome: BiomeName; seed: number; tile: number },

@@ -83,12 +83,14 @@ fn adopt_old_name(dir: &Path) {
 fn main() {
     STARTED.get_or_init(Instant::now);
 
-    // O renderizador DMABUF do WebKitGTK quase dobra a RAM do launcher e causa
-    // janelas em branco em algumas GPUs. Sem ele, não dá para usar `backdrop-filter`.
-    const DMABUF: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
-    if std::env::var_os(DMABUF).is_none() {
-        // SAFETY: nenhuma outra thread foi criada até aqui.
-        unsafe { std::env::set_var(DMABUF, "1") };
+    // Sem o renderizador DMABUF, que quase dobra a RAM do launcher e causa
+    // janelas em branco em algumas GPUs, não dá para usar `backdrop-filter`.
+    // Sem o JIT, a interface abre no mesmo tempo com uns 20 MB a menos.
+    for (name, value) in [("WEBKIT_DISABLE_DMABUF_RENDERER", "1"), ("JSC_useJIT", "0")] {
+        if std::env::var_os(name).is_none() {
+            // SAFETY: nenhuma outra thread foi criada até aqui.
+            unsafe { std::env::set_var(name, value) };
+        }
     }
 
     tauri::Builder::default()
