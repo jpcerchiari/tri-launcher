@@ -18,6 +18,7 @@ use tokio::{
 
 use crate::{
     Error, Result, files,
+    friends::game_message,
     instances::{Instance, Instances},
     nbt::{self, Tag},
     paths::Paths,
@@ -228,6 +229,28 @@ pub fn mark_joined(instances: &Instances, id: &str, address: &str) -> Result<()>
     let mut all = joined(instances, id);
     all.insert(key(address), seconds(SystemTime::now()).unwrap_or_default());
     files::write_json(&instances.dir(id)?.join("servers.json"), &all)
+}
+
+/// O jogo começou a abrir um mundo da própria pessoa.
+pub fn opening_world(line: &str) -> bool {
+    game_message(line)
+        .is_some_and(|text| text.starts_with("Starting integrated minecraft server version"))
+}
+
+/// Mundo jogado por último na instância.
+pub fn last_world(instances: &Instances, id: &str) -> Option<Join> {
+    let saves = instances.game_dir(id).ok()?.join("saves");
+    fs::read_dir(&saves)
+        .ok()?
+        .filter_map(|entry| {
+            let folder = entry.ok()?.file_name().into_string().ok()?;
+            let changed = fs::metadata(saves.join(&folder).join("level.dat"))
+                .and_then(|data| data.modified())
+                .ok()?;
+            Some((changed, folder))
+        })
+        .max()
+        .map(|(_, folder)| Join::World(folder))
 }
 
 /// Endereço do servidor em que o jogo está entrando, se a linha do log disser.

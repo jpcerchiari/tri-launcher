@@ -41,7 +41,7 @@ notifica.
 
 ## Painel sobre o jogo (experimental)
 
-Mostra os amigos por cima do Minecraft, até em tela cheia. Funciona no Hyprland, no Sway e no KDE com
+Instala conteúdo e mostra os amigos por cima do Minecraft, até em tela cheia. Funciona no Hyprland, no Sway e no KDE com
 Wayland, e precisa da biblioteca `gtk-layer-shell`:
 
 ```sh
@@ -50,6 +50,16 @@ sudo pacman -S --needed gtk-layer-shell
 
 Depois, reinicie o launcher e copie a linha do atalho em Preferências. O launcher precisa estar aberto,
 mesmo que só na bandeja. O atalho abre e fecha o painel, e Esc também fecha.
+
+O que acontece com o jogo aberto:
+
+| Conteúdo | Como entra no jogo |
+| --- | --- |
+| Shaders | Na hora, com a tecla de recarregar do Iris (R por padrão) |
+| Texturas | Na hora, depois de ativar em Opções, Pacotes de recursos |
+| Mods | Em "Reiniciar e aplicar", que salva, reabre o jogo e volta ao mesmo mundo ou servidor |
+
+Os mods que vieram em um modpack não podem ser removidos, só os que você adicionou.
 
 ## Desenvolvimento
 

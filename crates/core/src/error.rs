@@ -62,6 +62,8 @@ pub enum Error {
     UnknownPlayer(String),
     #[error("limite de alterações atingido; tente novamente em alguns minutos")]
     TooManyRequests,
+    #[error("este item faz parte do modpack e não pode ser alterado")]
+    PackItem,
     #[error("o servidor não respondeu")]
     ServerOffline,
     #[error("a instância não foi encontrada")]

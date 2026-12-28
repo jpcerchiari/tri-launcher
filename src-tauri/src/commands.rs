@@ -4,7 +4,10 @@ use launcher_core::{
     accounts::AccountList,
     bedrock::{self, Bedrock, Imported},
     config::GameConfig,
-    content::{Entry, Level, Plan, Shared, State as ContentState, Update as ContentUpdate},
+    content::{
+        Entry, Level, Outcome, Pending, Plan, Shared, State as ContentState,
+        Update as ContentUpdate,
+    },
     crash::{Fix, Problem},
     files, friends,
     install::manifest,
@@ -274,6 +277,10 @@ pub struct InstanceContent {
     #[serde(flatten)]
     state: ContentState,
     can_undo: bool,
+    /// Mods à espera de o jogo fechar.
+    pending: Pending,
+    /// Shader em uso.
+    shader: Option<String>,
 }
 
 #[tauri::command]
@@ -281,6 +288,8 @@ pub fn content(state: State<'_, AppState>, id: String) -> Reply<InstanceContent>
     Ok(InstanceContent {
         state: state.content.state(&id).map_err(text)?,
         can_undo: state.content.can_undo(&id).map_err(text)?,
+        pending: state.content.pending(&id).map_err(text)?,
+        shader: state.content.shader(&id).map_err(text)?,
     })
 }
 
@@ -320,6 +329,73 @@ pub async fn remove_content(
 ) -> Reply<()> {
     let _reservation = reserve(&app, &id)?;
     state.content.remove(&id, &path).await.map_err(text)
+}
+
+fn while_running(state: &AppState, id: &str) -> Reply<()> {
+    if state.games.any_running_id(id) {
+        return Ok(());
+    }
+    Err("O jogo não está aberto.".into())
+}
+
+/// Instala com o jogo aberto; os mods esperam ele fechar.
+#[tauri::command]
+pub async fn add_running(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    project: String,
+) -> Reply<Outcome> {
+    let _live = state.live.lock().await;
+    while_running(&state, &id)?;
+    let send = games::reporter(&app, &id);
+    let outcome = state
+        .content
+        .add_running(&id, &project, &|p| send("content", p))
+        .await
+        .map_err(text)?;
+    games::changed(&app);
+    Ok(outcome)
+}
+
+#[tauri::command]
+pub async fn remove_running(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    path: String,
+) -> Reply<()> {
+    let _live = state.live.lock().await;
+    while_running(&state, &id)?;
+    state
+        .content
+        .remove_running(&id, &path)
+        .await
+        .map_err(text)?;
+    games::changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn use_shader(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    path: String,
+) -> Reply<Outcome> {
+    let _live = state.live.lock().await;
+    let outcome = state.content.use_shader(&id, &path).map_err(text)?;
+    games::changed(&app);
+    Ok(outcome)
+}
+
+/// Fecha o jogo, aplica os mods e o abre no mesmo lugar.
+#[tauri::command]
+pub fn restart_game(state: State<'_, AppState>, id: String) -> Reply<()> {
+    if state.games.restart(&id) {
+        return Ok(());
+    }
+    Err("O jogo não está aberto.".into())
 }
 
 #[tauri::command]

@@ -17,7 +17,7 @@ use launcher_core::{
     download::{Check, Progress},
     friends,
     install::{Installed, Stage, install, manifest},
-    instances::Instance,
+    instances::{Instance, Instances},
     launch::{Options, Session, launch},
     logs::LogParser,
     places::{self, Join},
@@ -33,6 +33,8 @@ use tokio::{
 use crate::{AppState, commands::text, tray, window};
 
 const LOG_LINES: usize = 1000;
+/// Tempo para o jogo salvar o mundo antes de ser encerrado à força.
+const SAVE_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -44,6 +46,18 @@ pub enum Status {
 struct Game {
     status: Status,
     stop: Option<oneshot::Sender<()>>,
+    /// Onde a pessoa pediu para entrar ao abrir.
+    join: Option<Join>,
+    /// Onde ela está, pelo que o log diz.
+    place: Option<Place>,
+    /// Deve abrir de novo assim que fechar.
+    restart: bool,
+}
+
+#[derive(Clone)]
+enum Place {
+    World,
+    Server(String),
 }
 
 /// Por que um jogo não abriu ou fechou sozinho.
@@ -114,6 +128,38 @@ impl Games {
         }
     }
 
+    /// Fecha o jogo e o abre de novo no mesmo lugar.
+    pub fn restart(&self, id: &str) -> bool {
+        let mut active = self.active();
+        let Some(game) = active.get_mut(id) else {
+            return false;
+        };
+        if game.status != Status::Running || game.stop.is_none() {
+            return false;
+        }
+        game.restart = true;
+        game.stop.take().is_some_and(|stop| stop.send(()).is_ok())
+    }
+
+    /// Anota onde a pessoa está, para um reinício voltar ao mesmo lugar.
+    fn follow(&self, id: &str, line: &str) {
+        let place = if let Some(address) = places::joining(line) {
+            Some(Place::Server(address))
+        } else if places::opening_world(line) {
+            Some(Place::World)
+        } else if friends::world_closed(line) {
+            None
+        } else {
+            return;
+        };
+        if let Some(game) = self.active().get_mut(id)
+            // Ao reiniciar, o mundo fecha porque o jogo está fechando.
+            && !game.restart
+        {
+            game.place = place;
+        }
+    }
+
     pub fn problems(&self) -> HashMap<String, Vec<Problem>> {
         self.problems.lock().unwrap().clone()
     }
@@ -151,6 +197,9 @@ impl Games {
             Game {
                 status: Status::Installing,
                 stop: Some(stop),
+                join: None,
+                place: None,
+                restart: false,
             },
         );
         self.logs.lock().unwrap().remove(id);
@@ -215,7 +264,12 @@ pub fn changed(app: &AppHandle) {
 pub fn play(app: &AppHandle, id: String, join: Option<Join>) {
     run(app, id, |app, id, stop| async move {
         let state = app.state::<AppState>();
+        if let Some(game) = state.games.active().get_mut(&id) {
+            game.join.clone_from(&join);
+        }
         let session = session(&state).await?;
+        // O launcher pode ter sido encerrado antes do jogo.
+        state.apply_pending(&id).await?;
         let mut instance = state.instances.get(&id)?;
         let installed = prepare(&app, &instance).await?;
         let config = state.config()?;
@@ -231,7 +285,9 @@ pub fn play(app: &AppHandle, id: String, join: Option<Join>) {
             }
             join => (join, None),
         };
-        play_installed(&app, &instance, &installed, &session, join, stop).await
+        let failure = play_installed(&app, &instance, &installed, &session, join, stop).await?;
+        state.apply_pending(&id).await?;
+        Ok(failure)
     });
 }
 
@@ -275,7 +331,13 @@ where
                 }
             }
         };
-        app.state::<AppState>().games.active().remove(&id);
+        let game = app.state::<AppState>().games.active().remove(&id);
+        if let Some(game) = game.filter(|game| game.restart)
+            && matches!(result, Ok(None))
+        {
+            let join = game.resume(&app.state::<AppState>().instances, &id);
+            return play(&app, id, join);
+        }
         // A janela é destruída durante o jogo e volta quando ele fecha.
         if app.get_webview_window("main").is_none()
             && let Err(e) = window::show(&app)
@@ -300,8 +362,23 @@ where
     });
 }
 
+impl Game {
+    fn resume(self, instances: &Instances, id: &str) -> Option<Join> {
+        match self.place? {
+            Place::World => places::last_world(instances, id),
+            // O mundo de um amigo aparece como um servidor neste computador.
+            Place::Server(address) => match self.join {
+                Some(Join::Friend(friend)) if address.starts_with("127.0.0.1:") => {
+                    Some(Join::Friend(friend))
+                }
+                _ => Some(Join::Server(address)),
+            },
+        }
+    }
+}
+
 impl Games {
-    fn any_running_id(&self, id: &str) -> bool {
+    pub fn any_running_id(&self, id: &str) -> bool {
         self.active()
             .get(id)
             .is_some_and(|game| game.status == Status::Running)
@@ -646,6 +723,16 @@ async fn terminate(child: &mut Child, group: bool) -> std::io::Result<ExitStatus
             }
         }
     }
+    // Com este sinal, o Minecraft salva o mundo antes de sair.
+    if let Some(pid) = child.id().filter(|_| !group) {
+        let _ = Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .status()
+            .await;
+        if let Ok(status) = tokio::time::timeout(SAVE_TIMEOUT, child.wait()).await {
+            return status;
+        }
+    }
     let _ = child.start_kill();
     child.wait().await
 }
@@ -701,6 +788,7 @@ fn pump(
                     eprintln!("não foi possível anotar o servidor: {e}");
                 }
                 for line in &lines {
+                    state.games.follow(&id, line);
                     follow_world(&app, &id, line);
                 }
                 let mut logs = state.games.logs.lock().unwrap();

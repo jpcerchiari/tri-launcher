@@ -80,6 +80,14 @@ beforeAll(() => {
   };
   Element.prototype.scrollTo = () => {};
 });
+const empty: api.InstanceContent = {
+  pack: null,
+  items: [],
+  can_undo: false,
+  pending: { add: [], remove: [] },
+  shader: null,
+};
+
 beforeEach(() => {
   vi.mocked(api.contentUpdates).mockResolvedValue([]);
   document.documentElement.dataset.theme = "dark";
@@ -92,7 +100,7 @@ beforeEach(() => {
   vi.mocked(api.saveConfig).mockResolvedValue();
   vi.mocked(api.deleteInstance).mockResolvedValue();
   vi.mocked(api.readLog).mockResolvedValue([]);
-  vi.mocked(api.readContent).mockResolvedValue({ pack: null, items: [], can_undo: false });
+  vi.mocked(api.readContent).mockResolvedValue(empty);
   vi.mocked(api.search).mockResolvedValue({ hits: [hit], total_hits: 1 });
   vi.mocked(api.addContent).mockResolvedValue();
   vi.mocked(api.installPack).mockResolvedValue("mundo");
@@ -237,13 +245,16 @@ test("mostra o nome que o Modrinth dá aos mods de um modpack", async () => {
     from_pack: true,
   };
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
-  vi.mocked(api.readContent).mockResolvedValue({ pack: null, items: [item], can_undo: false });
+  vi.mocked(api.readContent).mockResolvedValue({ ...empty, items: [item] });
   vi.mocked(api.contentDetails).mockResolvedValue({
-    abc: { title: "Sodium", description: "", icon_url: null },
+    abc: { id: "p9", title: "Sodium", description: "", icon_url: null },
   });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
-  expect(await screen.findByRole("button", { name: "Remover Sodium" })).toBeTruthy();
+  expect(await screen.findByText("Sodium")).toBeTruthy();
+  // O que veio no modpack só sai com ele.
+  expect(screen.getByText("Modpack")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Remover Sodium" })).toBeNull();
 });
 
 test("um modpack vira uma instância nova", async () => {
@@ -469,8 +480,7 @@ test("atualiza só os mods marcados e avisa quando o Minecraft muda", async () =
   const update = { sha1: "a", from: "1", notes: [], minecraft: null };
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
   vi.mocked(api.readContent).mockResolvedValue({
-    pack: null,
-    can_undo: false,
+    ...empty,
     items: [
       {
         kind: "mod",
@@ -637,6 +647,7 @@ test("o painel sobre o jogo mostra os amigos e entra no mundo escolhido", async 
     direct: [],
   });
   render(<Overlay />);
+  fireEvent.click(await screen.findByRole("tab", { name: "Amigos" }));
   expect(await screen.findByText("1 online")).toBeTruthy();
   expect(screen.getByText("Seus amigos podem entrar em Outra.")).toBeTruthy();
   go("Entrar no mundo de Ana");
@@ -651,4 +662,69 @@ test("o painel sobre o jogo mostra os amigos e entra no mundo escolhido", async 
   fireEvent.click(enter);
   await vi.waitFor(() => expect(api.closeOverlay).toHaveBeenCalledOnce());
   expect(api.play).toHaveBeenCalledWith("mundo", { kind: "friend", target: "abcdef" });
+});
+
+test("com o jogo aberto, mods esperam o reinício e os do modpack ficam", async () => {
+  const item = {
+    kind: "mod" as const,
+    title: "Do modpack",
+    path: "mods/pack.jar",
+    sha1: "abc",
+    project: null,
+    version_number: "1",
+    dependency: false,
+    from_pack: true,
+  };
+  const mine = { ...item, title: "Meu", path: "mods/meu.jar", sha1: "def", from_pack: false };
+  const running = { ...snapshot, instances: [instance], status: { mundo: "running" as const } };
+  vi.mocked(api.snapshot).mockResolvedValue(running);
+  vi.mocked(api.contentDetails).mockResolvedValue({});
+  vi.mocked(api.readContent).mockResolvedValue({ ...empty, items: [item, mine] });
+  vi.mocked(api.addRunning).mockResolvedValue({ queued: true, reload_key: null, missing: null });
+  vi.mocked(api.removeRunning).mockResolvedValue();
+  vi.mocked(api.restartGame).mockResolvedValue();
+  render(<Overlay />);
+  fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
+  expect(await screen.findByText(/Projeto será aplicado quando o jogo reiniciar/)).toBeTruthy();
+  expect(api.addRunning).toHaveBeenCalledWith("mundo", "p1");
+  expect(screen.queryByRole("button", { name: "Reiniciar e aplicar" })).toBeNull();
+
+  vi.mocked(api.readContent).mockResolvedValue({
+    ...empty,
+    items: [item, mine],
+    pending: { add: [], remove: ["mods/meu.jar"] },
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "Instalados" }));
+  expect(screen.queryByRole("button", { name: "Remover Do modpack" })).toBeNull();
+  go("Remover Meu");
+  expect(await screen.findByText("Sai ao reiniciar")).toBeTruthy();
+  expect(api.removeRunning).toHaveBeenCalledWith("mundo", "mods/meu.jar");
+  expect(screen.getByText(/desaparecem do mundo/)).toBeTruthy();
+  go("Reiniciar e aplicar");
+  expect(await screen.findByText("Reiniciando o jogo")).toBeTruthy();
+  expect(api.restartGame).toHaveBeenCalledWith("mundo");
+});
+
+test("diz como ver o shader e oferece o mod que falta", async () => {
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    instances: [instance],
+    status: { mundo: "running" },
+  });
+  vi.mocked(api.contentDetails).mockResolvedValue({});
+  vi.mocked(api.addRunning).mockResolvedValueOnce({
+    queued: false,
+    reload_key: "key.keyboard.r",
+    missing: null,
+  });
+  render(<Overlay />);
+  fireEvent.click(await screen.findByRole("tab", { name: "Shaders" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
+  expect(await screen.findByText(/Volte ao jogo e pressione R\./)).toBeTruthy();
+
+  vi.mocked(api.addRunning).mockResolvedValue({ queued: false, reload_key: null, missing: "iris" });
+  go("Instalar Projeto");
+  expect(await screen.findByText(/exigem o mod Iris/)).toBeTruthy();
+  go("Adicionar");
+  await vi.waitFor(() => expect(api.addRunning).toHaveBeenLastCalledWith("mundo", "iris"));
 });

@@ -13,11 +13,25 @@ import {
   removeContent,
   undoContent,
 } from "../api";
+import { lockIcon } from "../icons";
 import { Button, inputClass } from "../ui";
 import { Updates } from "../Updates";
 import type { Run } from "../useLauncher";
 
 const kinds = { mod: "Mod", modpack: "Modpack", resourcepack: "Resource pack", shader: "Shader" };
+
+/** Marca os itens que só saem com o modpack. */
+export function Locked() {
+  return (
+    <span
+      title="Os itens do modpack não podem ser removidos"
+      className="flex shrink-0 items-center gap-1.5 px-2 text-xs text-muted"
+    >
+      {lockIcon}
+      Modpack
+    </span>
+  );
+}
 
 export function ContentList(props: {
   instance: Instance;
@@ -187,29 +201,28 @@ export function ContentList(props: {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-bold">{title}</p>
                   <p className="truncate text-xs text-muted">
-                    {[
-                      kinds[item.kind],
-                      item.version_number,
-                      item.dependency && "dependência",
-                      item.from_pack && "incluído no modpack",
-                    ]
+                    {[kinds[item.kind], item.version_number, item.dependency && "dependência"]
                       .filter(Boolean)
                       .join(", ")}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={props.busy}
-                  aria-label={`Remover ${title}`}
-                  onClick={async () => {
-                    setMessage(null);
-                    await run(removeContent(id, item.path));
-                    load();
-                  }}
-                  className="shrink-0 rounded px-2 py-1 text-xs text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-45"
-                >
-                  Remover
-                </button>
+                {item.from_pack ? (
+                  <Locked />
+                ) : (
+                  <button
+                    type="button"
+                    disabled={props.busy}
+                    aria-label={`Remover ${title}`}
+                    onClick={async () => {
+                      setMessage(null);
+                      await run(removeContent(id, item.path));
+                      load();
+                    }}
+                    className="shrink-0 rounded px-2 py-1 text-xs text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-45"
+                  >
+                    Remover
+                  </button>
+                )}
               </li>
             );
           })}

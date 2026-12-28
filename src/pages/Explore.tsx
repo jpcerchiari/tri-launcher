@@ -6,17 +6,17 @@ import {
   type Snapshot,
   addContent,
   installPack,
-  readContent,
   search,
 } from "../api";
 import { Hero } from "../Hero";
 import { Scene } from "../Scene";
 import { categories, categoryLabels } from "../categories";
 import { biomeOf, biomes, sections } from "../scene";
+import { installedProjects } from "../installed";
 import { Button, Tabs } from "../ui";
 import type { Run } from "../useLauncher";
 
-const tabs: { value: ProjectType; label: string }[] = [
+export const tabs: { value: ProjectType; label: string }[] = [
   { value: "modpack", label: "Modpacks" },
   { value: "mod", label: "Mods" },
   { value: "resourcepack", label: "Resource packs" },
@@ -105,7 +105,7 @@ function Featured({ hit, children }: { hit: Hit; children: ReactNode }) {
   );
 }
 
-function Card({ hit, children }: { hit: Hit; children: ReactNode }) {
+export function Card({ hit, children }: { hit: Hit; children: ReactNode }) {
   const tags = categoryLabels(hit.display_categories).slice(0, 2);
   return (
     <li
@@ -181,10 +181,7 @@ export function Explore(props: {
   const loadInstalled = () => {
     setInstalled(new Set());
     if (!target) return;
-    readContent(target).then(
-      ({ items }) => setInstalled(new Set(items.flatMap(({ project }) => project ?? []))),
-      () => {},
-    );
+    installedProjects(target).then(setInstalled, () => {});
   };
   useEffect(loadInstalled, [target]);
 

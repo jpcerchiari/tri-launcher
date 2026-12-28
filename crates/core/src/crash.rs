@@ -97,6 +97,8 @@ struct Jar {
     ids: Vec<String>,
     name: String,
     project: Option<String>,
+    /// Os de um modpack não podem ser removidos.
+    from_pack: bool,
 }
 
 /// O que deu errado, com as correções possíveis. Vazio se não souber.
@@ -412,6 +414,7 @@ fn read_jars(content: &Content, id: &str, game_dir: &Path) -> Vec<Jar> {
             let mut jar = jar_ids(&game_dir.join(&path)).unwrap_or_default();
             if let Some(item) = items.iter().find(|item| item.path == path) {
                 jar.project.clone_from(&item.project);
+                jar.from_pack = item.from_pack;
                 if !item.from_pack {
                     jar.name.clone_from(&item.title);
                 }
@@ -484,7 +487,8 @@ async fn explain(
     };
     let name = |id: &str| jar(id).map_or(id, |jar| jar.name.as_str()).to_owned();
     let remove = |id: &str| {
-        jar(id).map(|jar| Fix::Remove {
+        let jar = jar(id).filter(|jar| !jar.from_pack)?;
+        Some(Fix::Remove {
             path: jar.path.clone(),
             title: jar.name.clone(),
         })
@@ -552,13 +556,12 @@ async fn explain(
         ),
         Cause::WrongLoader { file } => {
             let path = format!("mods/{file}");
-            let title = jars
-                .iter()
-                .find(|jar| jar.path == path)
-                .map_or(file, |jar| jar.name.clone());
+            let found = jars.iter().find(|jar| jar.path == path);
+            let title = found.map_or(file, |jar| jar.name.clone());
+            let fixed = found.is_some_and(|jar| jar.from_pack);
             problem(
                 format!("{title} é um mod para Fabric, incompatível com o loader desta instância."),
-                vec![Some(Fix::Remove { path, title })],
+                vec![(!fixed).then_some(Fix::Remove { path, title })],
             )
         }
         Cause::Broken { id } => problem(

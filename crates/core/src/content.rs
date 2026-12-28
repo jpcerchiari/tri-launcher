@@ -29,10 +29,12 @@ use crate::{
 };
 
 mod friend;
+mod live;
 pub mod performance;
 mod share;
 
 pub use friend::{Choice, Entry, print_of};
+pub use live::{Outcome, Pending, Queued};
 pub use performance::{Level, Plan};
 pub use share::Shared;
 
@@ -203,36 +205,71 @@ impl Content {
     pub async fn add(&self, id: &str, project: &str, report: Report<'_>) -> Result<()> {
         let instance = self.instances.get(id)?;
         let old = self.state(id)?;
-        let projects = self.projects(&old).await?;
-        let installed: HashSet<String> = projects.values().cloned().collect();
-        let selected = self
-            .api
-            .resolve(project, &target(&instance), &installed)
-            .await?;
-        let mut jobs = Vec::new();
+        let picked = self.pick(&instance, &old, project, report).await?;
         let mut new = old.clone();
-        for choice in selected {
-            let previous = new
+        for Queued { item, replaces } in picked {
+            match new
                 .items
-                .iter()
-                .position(|i| projects.get(&i.sha1) == Some(&choice.version.project_id));
-            let mut item = item(choice.kind, choice.title, &choice.version)?;
-            item.dependency = choice.dependency;
-            jobs.push(self.job(&choice.version)?);
-            match previous {
-                Some(index) => new.items[index] = item,
+                .iter_mut()
+                .find(|one| Some(&one.path) == replaces.as_ref())
+            {
+                Some(entry) => *entry = item,
                 None => new.items.push(item),
             }
         }
-        self.downloader.all(&jobs, Check::Size, report).await?;
         self.commit(instance, old, new, Change::default()).await
     }
 
+    /// Escolhe e baixa um projeto e o que ele exige, sem mexer na instância.
+    async fn pick(
+        &self,
+        instance: &Instance,
+        state: &State,
+        project: &str,
+        report: Report<'_>,
+    ) -> Result<Vec<Queued>> {
+        let projects = self.projects(state).await?;
+        let installed: HashSet<String> = projects.values().cloned().collect();
+        let selected = self
+            .api
+            .resolve(project, &target(instance), &installed)
+            .await?;
+        let mut jobs = Vec::new();
+        let mut picked = Vec::new();
+        for choice in selected {
+            let previous = state
+                .items
+                .iter()
+                .find(|i| projects.get(&i.sha1) == Some(&choice.version.project_id));
+            // Trocar a versão tiraria o item do modpack.
+            if previous.is_some_and(|item| item.from_pack) {
+                return Err(Error::PackItem);
+            }
+            let mut item = item(choice.kind, choice.title, &choice.version)?;
+            item.dependency = choice.dependency;
+            jobs.push(self.job(&choice.version)?);
+            picked.push(Queued {
+                item,
+                replaces: previous.map(|item| item.path.clone()),
+            });
+        }
+        self.downloader.all(&jobs, Check::Size, report).await?;
+        Ok(picked)
+    }
+
+    /// Remove um item. Os de um modpack só saem com ele.
     pub async fn remove(&self, id: &str, path: &str) -> Result<()> {
         let instance = self.instances.get(id)?;
         let old = self.state(id)?;
         let mut new = old.clone();
         new.items.retain(|item| item.path != path);
+        if old
+            .items
+            .iter()
+            .any(|item| item.path == path && item.from_pack)
+        {
+            return Err(Error::PackItem);
+        }
         self.commit(instance, old, new, Change::default()).await
     }
 
@@ -1042,5 +1079,38 @@ mod tests {
         // Restaurar não pode escrever por cima do arquivo compartilhado.
         let stored = s.content.stored(&"a".repeat(40)).unwrap();
         assert_eq!(fs::read_to_string(stored).unwrap(), "baixado");
+    }
+
+    #[tokio::test]
+    async fn waiting_mods_enter_on_close_and_modpack_mods_stay() {
+        let s = setup();
+        let mut mine = s.item("mods/meu.jar", "meu", 'b');
+        mine.from_pack = false;
+        s.commit(
+            vec![s.item("mods/pack.jar", "p", 'a'), mine],
+            "1.21.1",
+            None,
+        );
+        let refused = |result| matches!(result, Err(Error::PackItem));
+        assert!(refused(s.content.remove(&s.id, "mods/pack.jar").await));
+        assert!(refused(
+            s.content.remove_running(&s.id, "mods/pack.jar").await
+        ));
+
+        s.content
+            .remove_running(&s.id, "mods/meu.jar")
+            .await
+            .unwrap();
+        // Com o jogo aberto, nada muda na pasta.
+        assert_eq!(s.read("mods/meu.jar").as_deref(), Some("meu"));
+        assert_eq!(s.content.pending(&s.id).unwrap().remove, ["mods/meu.jar"]);
+        assert!(s.content.apply_pending(&s.id).await.unwrap());
+        assert_eq!(s.read("mods/meu.jar"), None);
+        assert_eq!(s.read("mods/pack.jar").as_deref(), Some("p"));
+        assert!(!s.content.apply_pending(&s.id).await.unwrap());
+        // Se o jogo não abrir, volta como estava.
+        assert!(s.content.on_trial(&s.id).unwrap().is_some());
+        s.content.undo(&s.id).unwrap();
+        assert_eq!(s.read("mods/meu.jar").as_deref(), Some("meu"));
     }
 }

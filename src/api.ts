@@ -42,6 +42,7 @@ export interface Hit {
 
 /** O que o Modrinth diz de um item instalado. */
 export interface Details {
+  id: string;
   title: string;
   description: string;
   icon_url: string | null;
@@ -62,6 +63,20 @@ export interface InstanceContent {
   pack: { title: string; version_number: string } | null;
   items: ContentItem[];
   can_undo: boolean;
+  /** Mods à espera de o jogo fechar; `remove` traz caminhos. */
+  pending: { add: ContentItem[]; remove: string[] };
+  /** Caminho do shader em uso. */
+  shader: string | null;
+}
+
+/** Resultado de uma mudança com o jogo aberto. */
+export interface Outcome {
+  /** Há mods que só entram quando o jogo abrir de novo. */
+  queued: boolean;
+  /** Tecla que faz o jogo trocar de shader agora. */
+  reload_key: string | null;
+  /** Projeto que falta para usar shaders. */
+  missing: string | null;
 }
 
 export interface Instance {
@@ -321,6 +336,12 @@ export const addContent = (id: string, project: string) =>
   invoke<void>("add_content", { id, project });
 export const removeContent = (id: string, path: string) =>
   invoke<void>("remove_content", { id, path });
+export const addRunning = (id: string, project: string) =>
+  invoke<Outcome>("add_running", { id, project });
+export const removeRunning = (id: string, path: string) =>
+  invoke<void>("remove_running", { id, path });
+export const useShader = (id: string, path: string) => invoke<Outcome>("use_shader", { id, path });
+export const restartGame = (id: string) => invoke<void>("restart_game", { id });
 export const contentUpdates = (id: string) => invoke<ContentUpdate[]>("content_updates", { id });
 export const updateContent = (id: string, versions: string[]) =>
   invoke<number>("update_content", { id, versions });

@@ -49,9 +49,17 @@ pub struct AppState {
     config_path: PathBuf,
     login: Mutex<Option<JoinHandle<()>>>,
     last_errors: Mutex<HashMap<String, String>>,
+    /// Uma mudança por vez nos itens de um jogo aberto.
+    live: tokio::sync::Mutex<()>,
 }
 
 impl AppState {
+    /// Aplica os mods que esperavam o jogo fechar.
+    async fn apply_pending(&self, id: &str) -> launcher_core::Result<bool> {
+        let _live = self.live.lock().await;
+        self.content.apply_pending(id).await
+    }
+
     fn config(&self) -> launcher_core::Result<GameConfig> {
         files::read_or_default(&self.config_path)
     }
@@ -181,6 +189,10 @@ fn main() {
             commands::remove_friend,
             commands::friend_entry,
             commands::copy_friend,
+            commands::add_running,
+            commands::remove_running,
+            commands::use_shader,
+            commands::restart_game,
             commands::close_overlay,
             commands::show_launcher,
             commands::restart,
@@ -232,6 +244,7 @@ fn main() {
                 config_path: config_dir.join("game-config.json"),
                 login: Mutex::new(None),
                 last_errors: Mutex::new(HashMap::new()),
+                live: tokio::sync::Mutex::new(()),
             });
             app.manage(updates::Updates::new()?);
             window::show(app.handle())?;

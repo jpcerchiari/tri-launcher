@@ -66,6 +66,9 @@ computador; a versão web não oferece o socket local.
 - **O recurso começa desativado**, porque mostra o IP aos amigos e usa os servidores públicos do iroh. Esses servidores têm limite de velocidade e são indicados para testes. Com muitos usuários, será preciso ter um retransmissor próprio.
 - **Mods de um amigo são identificados pelo hash.** O que está no Modrinth é baixado de lá; o resto só vem do computador dele depois que a pessoa vê a lista. Configurações não são copiadas, porque podem guardar senhas. Por isso, modpacks que dependem de scripts (KubeJS, CraftTweaker) devem ser instalados pelos dois.
 - **O painel sobre o jogo é uma janela do launcher, não um mod.** Um atalho do compositor executa `tri-launcher --overlay`, e o launcher aberto mostra ou esconde o painel. Ele usa o protocolo layer-shell do Wayland, que existe no Hyprland, no Sway e no KDE, mas não no GNOME. A `libgtk-layer-shell` é carregada em tempo de execução: sem ela, o launcher funciona e o painel não aparece nas preferências. O painel é destruído ao fechar, para devolver a memória ao jogo.
+- **Com o jogo aberto, mods esperam em `pending.json`.** O download termina na hora, mas os arquivos só mudam depois que o jogo fecha, porque ele mantém os `.jar` abertos. Se o jogo não abrir com a mudança, ela é desfeita como qualquer outra. O shader é escolhido em `iris.properties`, que o Iris relê ao recarregar.
+- **O jogo é encerrado com SIGTERM.** O Minecraft salva o mundo antes de sair; SIGKILL só depois de 45 segundos.
+- **Itens de um modpack são fixos.** Eles só mudam com o próprio modpack, inclusive nas correções sugeridas depois de um erro.
 
 ## Teste sem conta
 

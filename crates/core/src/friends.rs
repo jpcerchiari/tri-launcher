@@ -840,7 +840,7 @@ fn parse_code(code: &str) -> Result<EndpointId> {
 
 /// Mensagem do próprio jogo em uma linha do log, sem a hora, a thread e o
 /// nível. Texto do chat não conta, porque outra pessoa o escreve.
-fn game_message(line: &str) -> Option<&str> {
+pub(crate) fn game_message(line: &str) -> Option<&str> {
     let mut rest = line.strip_prefix('[')?;
     loop {
         let (group, after) = rest.split_once(']')?;

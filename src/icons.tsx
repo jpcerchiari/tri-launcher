@@ -49,6 +49,12 @@ export const bedrockIcon = icon(
     <path d="M2 6h5v4H2M7 6h7M10 10v4" />
   </>,
 );
+export const lockIcon = icon(
+  <>
+    <rect x="3" y="7" width="10" height="7" rx="1.4" />
+    <path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" />
+  </>,
+);
 export const friendsIcon = icon(
   <>
     <rect x="3" y="2" width="5" height="5" rx="1" />
