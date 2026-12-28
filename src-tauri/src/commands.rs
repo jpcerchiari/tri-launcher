@@ -11,6 +11,7 @@ use launcher_core::{
     loaders::{self, Kind, Loader, LoaderVersion},
     modrinth::{ProjectType, SearchPage, Target},
     settings::{Settings, Theme},
+    skins::Skin,
     version::Manifest,
 };
 use serde::Serialize;
@@ -398,6 +399,20 @@ pub fn set_active_account(app: AppHandle, state: State<'_, AppState>, uuid: Stri
     Ok(())
 }
 
+/// A skin guardada ou, com `refresh`, a atual.
+#[tauri::command]
+pub async fn read_skin(
+    state: State<'_, AppState>,
+    uuid: String,
+    refresh: bool,
+) -> Reply<Option<Skin>> {
+    if refresh {
+        state.skins.fetch(&uuid).await.map(Some).map_err(text)
+    } else {
+        state.skins.cached(&uuid).map_err(text)
+    }
+}
+
 #[tauri::command]
 pub async fn remove_account(app: AppHandle, state: State<'_, AppState>, uuid: String) -> Reply<()> {
     state.accounts.remove(&uuid).await.map_err(text)?;
@@ -408,7 +423,7 @@ pub async fn remove_account(app: AppHandle, state: State<'_, AppState>, uuid: St
 /// Chamado depois do primeiro quadro desenhado. `scripts/measure.sh` lê esta linha.
 #[tauri::command]
 pub fn ui_ready() {
-    if let (Some(started), Some(_)) = (STARTED.get(), std::env::var_os("TRU_BENCH")) {
+    if let (Some(started), Some(_)) = (STARTED.get(), std::env::var_os("TRI_BENCH")) {
         println!("ui_ready_ms={}", started.elapsed().as_millis());
     }
 }

@@ -12,10 +12,12 @@ import {
   saveBedrock,
   stop,
 } from "../api";
+import { Hero } from "../Hero";
 import { Button, Row, Section, SelectRow, inputClass } from "../ui";
 import type { Run } from "../useLauncher";
 
 const ID = "@bedrock";
+const big = "h-12 px-10 text-[17px] display";
 
 const kinds: Record<Imported["kind"], string> = {
   resource: "pacote de recursos",
@@ -52,16 +54,32 @@ export function BedrockPage({
   const change = (part: Partial<Bedrock>) => run(saveBedrock({ ...bedrock, ...part }));
 
   return (
-    <div className="mx-auto max-w-xl pb-6">
-      <div className="mb-1 flex items-center justify-between gap-4">
-        <h1 className="text-lg font-semibold">Bedrock</h1>
+    <div className="pb-6">
+      <Hero
+        biome="cerejeira"
+        seed="bedrock"
+        title="Bedrock"
+        detail={
+          status === "running"
+            ? "Jogo aberto"
+            : status === "installing"
+              ? `${progress?.stage === "engine" ? "Baixando o motor" : "Instalando o Bedrock"}${progress ? `, ${size.format(progress.bytes / 1e9)} GB` : ""}`
+              : (data.bedrock_missing ??
+                (bedrock.engine === "umu"
+                  ? "A versão do Windows, aberta com o Proton."
+                  : managed
+                    ? "A versão do Windows, aberta com o BedrockOnLinux."
+                    : "Aberto pelo comando escolhido abaixo."))
+        }
+      >
         {status ? (
-          <Button onClick={() => void run(stop(ID))}>
+          <Button variant="glass" className={big} onClick={() => void run(stop(ID))}>
             {status === "running" ? "Fechar" : "Cancelar"}
           </Button>
         ) : managed && data.bedrock_missing ? (
           <Button
             variant="primary"
+            className={big}
             onClick={() => {
               setLine("");
               void run(installBedrock());
@@ -72,117 +90,110 @@ export function BedrockPage({
         ) : (
           <Button
             variant="primary"
+            className={big}
             disabled={data.bedrock_missing !== null}
             onClick={() => void run(playBedrock())}
           >
             Jogar
           </Button>
         )}
-      </div>
-      <p className="mb-6 text-[13px] text-muted">
-        {data.bedrock_missing ?? (bedrock.engine === "umu"
-          ? "A versão do Windows, aberta com o Proton."
-          : managed
-            ? "A versão do Windows, aberta com o BedrockOnLinux."
-            : "Aberto pelo comando escolhido abaixo.")}
-      </p>
-      {status === "installing" && (
-        <div role="status" className="mb-6 rounded-lg border border-line p-3 text-[13px]">
-          <p>
-            {progress?.stage === "engine" ? "Baixando o motor" : "Instalando o Bedrock"}
-            {progress && `, ${size.format(progress.bytes / 1e9)} GB`}
-          </p>
-          <p className="truncate text-muted">
+      </Hero>
+      <div className="mx-auto max-w-3xl">
+        {status === "installing" && (
+          <p
+            role="status"
+            className="mb-6 truncate rounded-lg border border-line bg-card px-4 py-3 text-[13px]"
+          >
             {line || "Entre com a conta que comprou o jogo quando a página da Microsoft abrir."}
           </p>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="mb-6 text-[13px] text-danger">
-          {error}
-        </p>
-      )}
-
-      <Section title="Pacotes e mundos">
-        <Row label="Importar arquivos" hint=".mcpack, .mcaddon ou .mcworld">
-          <Button
-            disabled={!!status || (managed ? data.bedrock_missing !== null : !bedrock.prefix)}
-            onClick={async () => setImported((await run(importBedrock())) ?? [])}
-          >
-            Escolher…
-          </Button>
-        </Row>
-        {imported.map(({ name, kind }, index) => (
-          <p key={index} role="status" className="px-3 py-2 text-[13px]">
-            {name} <span className="text-muted">({kinds[kind]}) importado</span>
+        )}
+        {error && (
+          <p role="alert" className="mb-6 text-[13px] text-danger">
+            {error}
           </p>
-        ))}
-      </Section>
+        )}
 
-      <Section title="Como abrir">
-        <SelectRow
-          label="Motor"
-          value={bedrock.engine}
-          options={[
-            { value: "managed", label: "Instalado pelo launcher" },
-            { value: "umu", label: "umu com Proton" },
-            { value: "command", label: "Outro launcher" },
-          ]}
-          onChange={(engine) => void change({ engine: engine as Bedrock["engine"] })}
-        />
-        {bedrock.engine === "umu" ? (
-          <>
-            <PathRow
-              label="Executável"
-              hint="Minecraft.Windows.exe"
-              value={bedrock.exe}
-              onPick={() => run(pickBedrock(false))}
-              onChange={(exe) => void change({ exe })}
-            />
-            <SelectRow
-              label="Proton"
-              value={bedrock.proton}
-              options={[
-                { value: "", label: "Escolha do umu" },
-                ...data.protons.map((path) => ({
-                  value: path,
-                  label: path.slice(path.lastIndexOf("/") + 1),
-                })),
-              ]}
-              onChange={(proton) => void change({ proton })}
-            />
-          </>
-        ) : managed ? (
-          <Row label="Versão do jogo" hint="Baixa a mais nova da Microsoft">
+        <Section title="Pacotes e mundos">
+          <Row label="Importar arquivos" hint=".mcpack, .mcaddon ou .mcworld">
             <Button
-              disabled={!!status || data.bedrock_missing !== null}
-              onClick={() => void run(installBedrock())}
+              disabled={!!status || (managed ? data.bedrock_missing !== null : !bedrock.prefix)}
+              onClick={async () => setImported((await run(importBedrock())) ?? [])}
             >
-              Atualizar
+              Escolher…
             </Button>
           </Row>
-        ) : (
-          <Row label="Comando" htmlFor="bedrock-command">
-            <input
-              id="bedrock-command"
-              key={bedrock.command}
-              defaultValue={bedrock.command}
-              onBlur={(e) => void change({ command: e.target.value })}
-              className={`${inputClass} w-64`}
-              spellCheck={false}
-            />
-          </Row>
-        )}
-        {!managed && (
-          <PathRow
-            label="Prefixo"
-            hint="Pasta do Wine, onde ficam mundos e pacotes"
-            value={bedrock.prefix}
-            onPick={() => run(pickBedrock(true))}
-            onChange={(prefix) => void change({ prefix })}
+          {imported.map(({ name, kind }, index) => (
+            <p key={index} role="status" className="px-3 py-2 text-[13px]">
+              {name} <span className="text-muted">({kinds[kind]}) importado</span>
+            </p>
+          ))}
+        </Section>
+
+        <Section title="Como abrir">
+          <SelectRow
+            label="Motor"
+            value={bedrock.engine}
+            options={[
+              { value: "managed", label: "Instalado pelo launcher" },
+              { value: "umu", label: "umu com Proton" },
+              { value: "command", label: "Outro launcher" },
+            ]}
+            onChange={(engine) => void change({ engine: engine as Bedrock["engine"] })}
           />
-        )}
-      </Section>
+          {bedrock.engine === "umu" ? (
+            <>
+              <PathRow
+                label="Executável"
+                hint="Minecraft.Windows.exe"
+                value={bedrock.exe}
+                onPick={() => run(pickBedrock(false))}
+                onChange={(exe) => void change({ exe })}
+              />
+              <SelectRow
+                label="Proton"
+                value={bedrock.proton}
+                options={[
+                  { value: "", label: "Escolha do umu" },
+                  ...data.protons.map((path) => ({
+                    value: path,
+                    label: path.slice(path.lastIndexOf("/") + 1),
+                  })),
+                ]}
+                onChange={(proton) => void change({ proton })}
+              />
+            </>
+          ) : managed ? (
+            <Row label="Versão do jogo" hint="Baixa a mais nova da Microsoft">
+              <Button
+                disabled={!!status || data.bedrock_missing !== null}
+                onClick={() => void run(installBedrock())}
+              >
+                Atualizar
+              </Button>
+            </Row>
+          ) : (
+            <Row label="Comando" htmlFor="bedrock-command">
+              <input
+                id="bedrock-command"
+                key={bedrock.command}
+                defaultValue={bedrock.command}
+                onBlur={(e) => void change({ command: e.target.value })}
+                className={`${inputClass} w-64`}
+                spellCheck={false}
+              />
+            </Row>
+          )}
+          {!managed && (
+            <PathRow
+              label="Prefixo"
+              hint="Pasta do Wine, onde ficam mundos e pacotes"
+              value={bedrock.prefix}
+              onPick={() => run(pickBedrock(true))}
+              onChange={(prefix) => void change({ prefix })}
+            />
+          )}
+        </Section>
+      </div>
     </div>
   );
 }

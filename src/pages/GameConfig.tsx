@@ -94,7 +94,7 @@ function KeyButton(props: { label: string; value: string; onChange: (key: string
       type="button"
       aria-label={`${props.label}: ${waiting ? "aperte uma tecla" : keyLabel(props.value)}`}
       onClick={() => setWaiting(true)}
-      className={`h-8 w-40 truncate rounded-md border px-2 text-[13px] transition-colors hover:bg-hover ${waiting ? "border-accent text-accent" : "border-line"}`}
+      className={`h-8 w-40 truncate rounded-md border border-line px-2 text-[13px] font-medium transition-colors ${waiting ? "bg-accent text-on-accent" : "bg-bg hover:bg-hover"}`}
     >
       {waiting ? "Aperte uma tecla…" : keyLabel(props.value)}
     </button>
@@ -141,11 +141,11 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
   );
 
   return (
-    <div className="mx-auto max-w-xl pb-6">
-      <h1 className="text-lg font-semibold">Config universal</h1>
-      <p className="mt-1 mb-6 text-sm text-pretty text-muted">
-        Vale para todas as instâncias novas do Java Edition. Nas que já existem, use “Aplicar
-        config universal” dentro da instância.
+    <div className="mx-auto max-w-2xl pb-6">
+      <h1 className="text-4xl">Config universal</h1>
+      <p className="mt-2 mb-6 text-sm text-pretty text-muted">
+        Vale para todas as instâncias novas do Java Edition. Nas que já existem, use “Aplicar config
+        universal” dentro da instância.
       </p>
 
       {actions.map((group) => (

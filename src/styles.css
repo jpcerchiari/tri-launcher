@@ -1,49 +1,55 @@
 @import "tailwindcss";
 
+/* A moldura e as paisagens são escuras nos dois temas; o tema muda as páginas. */
 :root {
   color-scheme: light;
-  --bg: #f7f7f8;
-  --panel: #ffffff;
-  --hover: #ebecee;
-  --line: #dfe0e4;
-  --text: #191b1f;
-  --muted: #5d626c;
-  --accent: #18794e;
-  --on-accent: #ffffff;
-  --danger: #c62a2f;
+  --bg: #ffffff;
+  --panel: #eceef1;
+  --card: #ffffff;
+  --hover: #dfe2e7;
+  --line: #d3d7de;
+  --text: #0e1116;
+  --muted: #525a67;
+  --danger: #c4212f;
+  --focus: #0e1116;
+
+  /* Trocada pela cor do bioma em destaque. */
+  --accent: #62e88c;
+  --on-accent: #07090c;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e0f11;
-  --panel: #15171a;
-  --hover: #1e2125;
-  --line: #272a2f;
-  --text: #edeef0;
-  --muted: #9a9fa9;
-  --accent: #4cc38a;
-  --on-accent: #0b1f15;
-  --danger: #ff8589;
+  --bg: #08090c;
+  --panel: #0c0e12;
+  --card: #15181e;
+  --hover: #20242c;
+  --line: #262b34;
+  --text: #f3f5f8;
+  --muted: #9aa3b2;
+  --danger: #ff7d85;
+  --focus: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
     color-scheme: dark;
-    --bg: #0e0f11;
-    --panel: #15171a;
-    --hover: #1e2125;
-    --line: #272a2f;
-    --text: #edeef0;
-    --muted: #9a9fa9;
-    --accent: #4cc38a;
-    --on-accent: #0b1f15;
-    --danger: #ff8589;
+    --bg: #08090c;
+    --panel: #0c0e12;
+    --card: #15181e;
+    --hover: #20242c;
+    --line: #262b34;
+    --text: #f3f5f8;
+    --muted: #9aa3b2;
+    --danger: #ff7d85;
+    --focus: #ffffff;
   }
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-panel: var(--panel);
+  --color-card: var(--card);
   --color-hover: var(--hover);
   --color-line: var(--line);
   --color-text: var(--text);
@@ -51,8 +57,15 @@
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
   --color-danger: var(--danger);
-  --font-sans: "Inter Variable", system-ui, sans-serif;
-  --default-transition-duration: 120ms;
+  --color-ink: #07090c;
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --default-transition-duration: 140ms;
+}
+
+@utility display {
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 @layer base {
@@ -64,16 +77,51 @@
 
   body {
     overflow: hidden;
-    background: var(--bg);
+    background: #07090c;
     color: var(--text);
     cursor: default;
     user-select: none;
     -webkit-font-smoothing: antialiased;
   }
 
+  h1,
+  h2 {
+    font-stretch: 125%;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  input[type="range"],
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--accent);
+  }
+
+  select {
+    appearance: none;
+    padding-right: 1.75rem !important;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 0),
+      linear-gradient(-45deg, transparent 50%, var(--muted) 0);
+    background-position:
+      right 14px center,
+      right 9px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
+  }
+
+  /* Sobre a paisagem ou a moldura, sempre escuras. */
+  .on-dark :focus-visible {
+    outline-color: #fff;
+  }
+
+  .on-dark dialog :focus-visible {
+    outline-color: var(--focus);
   }
 }
 

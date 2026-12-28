@@ -10,8 +10,10 @@ import {
 
 const variants = {
   primary: "bg-accent text-on-accent hover:brightness-110",
-  plain: "border border-line hover:bg-hover",
-  danger: "border border-line text-danger hover:bg-hover",
+  plain: "border border-line bg-card hover:bg-hover",
+  /** Sobre as paisagens. */
+  glass: "border border-white/20 bg-[#07090c]/60 text-white hover:bg-white/15",
+  danger: "border border-line bg-card text-danger hover:bg-hover",
 };
 
 export function Button({
@@ -22,14 +24,14 @@ export function Button({
   return (
     <button
       type="button"
-      className={`inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-md px-3 text-[13px] font-medium transition disabled:opacity-45 ${variants[variant]} ${className}`}
+      className={`inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md px-4 text-[13px] font-semibold transition active:scale-[0.98] disabled:opacity-45 ${variants[variant]} ${className}`}
       {...props}
     />
   );
 }
 
 export const inputClass =
-  "h-8 w-full rounded-md border border-line bg-bg px-2.5 text-[13px] select-text placeholder:text-muted";
+  "h-9 w-full rounded-md border border-line bg-bg px-3 text-[13px] select-text placeholder:text-muted";
 
 export function TextField({
   label,
@@ -55,12 +57,12 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
       className="m-auto w-[min(26rem,calc(100vw-2rem))] bg-transparent text-text backdrop:bg-black/50"
     >
       <m.div
-        className="rounded-xl border border-line bg-panel p-5"
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
+        className="rounded-xl border border-line bg-panel p-6"
+        initial={{ opacity: 0, scale: 0.97, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 520, damping: 36 }}
       >
-        <h2 id={title} className="mb-4 font-semibold">
+        <h2 id={title} className="mb-4 text-lg">
           {props.title}
         </h2>
         {props.children}
@@ -72,8 +74,8 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mb-8">
-      <h2 className="mb-2 text-[13px] font-semibold">{title}</h2>
-      <div className="divide-y divide-line rounded-lg border border-line">{children}</div>
+      <h2 className="mb-2.5 text-[15px]">{title}</h2>
+      <div className="divide-y divide-line rounded-lg border border-line bg-card">{children}</div>
     </section>
   );
 }
@@ -87,7 +89,7 @@ export function Row(props: {
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5">
+    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-1.5">
       <div className="min-w-0 text-[13px]">
         <label htmlFor={props.htmlFor}>{props.label}</label>
         {props.hint && <p className="text-xs text-muted">{props.hint}</p>}
@@ -163,7 +165,7 @@ export function SelectRow(props: {
         id={id}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
-        className="h-8 rounded-md border border-line bg-bg px-2 text-[13px]"
+        className="h-9 rounded-md border border-line bg-bg px-2 text-[13px]"
       >
         {props.options.map(({ value, label }) => (
           <option key={value} value={value}>

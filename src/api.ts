@@ -34,6 +34,7 @@ export interface Hit {
   author: string;
   downloads: number;
   icon_url: string | null;
+  color: number | null;
 }
 
 export interface ContentItem {
@@ -61,6 +62,12 @@ export interface Instance {
   jvm_args: string[];
   last_played: number | null;
   new: boolean;
+}
+
+export interface Skin {
+  skin: string | null;
+  cape: string | null;
+  slim: boolean;
 }
 
 export interface Account {
@@ -117,20 +124,15 @@ export const saveSounds = (sounds: boolean) => invoke<void>("set_sounds", { soun
 export const saveBedrock = (bedrock: Bedrock) => invoke<void>("set_bedrock", { bedrock });
 export const playBedrock = () => invoke<void>("play_bedrock");
 export const installBedrock = () => invoke<void>("install_bedrock");
-export const pickBedrock = (folder: boolean) =>
-  invoke<string | null>("pick_bedrock", { folder });
+export const pickBedrock = (folder: boolean) => invoke<string | null>("pick_bedrock", { folder });
 export const importBedrock = () => invoke<Imported[]>("import_bedrock");
 export const saveConfig = (config: GameConfig) => invoke<void>("set_config", { config });
 export const loaderVersions = (kind: LoaderKind, minecraft: string) =>
   invoke<{ version: string; stable: boolean }[]>("loader_versions", { kind, minecraft });
 export const createInstance = (name: string, version: string, loader: Loader | null) =>
   invoke<string>("create_instance", { name, version, loader });
-export const search = (
-  query: string,
-  kind: ProjectType,
-  instance: string | null,
-  offset: number,
-) => invoke<{ hits: Hit[]; total_hits: number }>("search", { query, kind, instance, offset });
+export const search = (query: string, kind: ProjectType, instance: string | null, offset: number) =>
+  invoke<{ hits: Hit[]; total_hits: number }>("search", { query, kind, instance, offset });
 export const readContent = (id: string) => invoke<InstanceContent>("content", { id });
 export const addContent = (id: string, project: string) =>
   invoke<void>("add_content", { id, project });
@@ -154,5 +156,8 @@ export const readLog = (id: string) => invoke<string[]>("log", { id });
 export const login = () => invoke<{ code: string; url: string }>("login");
 export const cancelLogin = () => invoke<void>("cancel_login");
 export const setActiveAccount = (uuid: string) => invoke<void>("set_active_account", { uuid });
+/** Skin guardada ou, com `refresh`, a atual. */
+export const readSkin = (uuid: string, refresh: boolean) =>
+  invoke<Skin | null>("read_skin", { uuid, refresh });
 export const removeAccount = (uuid: string) => invoke<void>("remove_account", { uuid });
 export const uiReady = () => invoke<void>("ui_ready");

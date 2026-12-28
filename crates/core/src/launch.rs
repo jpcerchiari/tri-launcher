@@ -85,7 +85,7 @@ pub fn arguments(
         ("library_directory", text(&paths.libraries())),
         ("classpath_separator", ":".to_owned()),
         ("classpath", classpath),
-        ("launcher_name", "tru-launcher".to_owned()),
+        ("launcher_name", "tri-launcher".to_owned()),
         ("launcher_version", env!("CARGO_PKG_VERSION").to_owned()),
     ]);
     let fill = |arg: &str| substitute(arg, &values);
@@ -253,7 +253,7 @@ mod tests {
             [
                 "-Xmx2048M",
                 "-Djava.library.path=/d/n",
-                "-Dminecraft.launcher.brand=tru-launcher",
+                "-Dminecraft.launcher.brand=tri-launcher",
                 concat!("-Dminecraft.launcher.version=", env!("CARGO_PKG_VERSION")),
                 "-cp",
                 "/d/a.jar:/d/b.jar",

@@ -378,7 +378,7 @@ fn extract<R: Read + Seek>(
 ) -> Result<()> {
     let parent = target.parent().unwrap_or(target);
     fs::create_dir_all(parent).at(parent)?;
-    let staging = parent.join(format!(".tru-{}", millis()));
+    let staging = parent.join(format!(".tri-{}", millis()));
     let mut write = || -> Result<()> {
         for (index, name) in names {
             let Ok(relative) = name.strip_prefix(root) else {

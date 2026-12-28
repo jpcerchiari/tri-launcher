@@ -2,23 +2,25 @@ import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import * as m from "motion/react-m";
 import { type ReactNode, useEffect, useState } from "react";
 import { type Theme, saveTheme } from "./api";
+import { Backdrop } from "./Scene";
+import { biomeOf, biomes } from "./scene";
 import { TitleBar } from "./TitleBar";
 import { bedrockIcon, configIcon, instancesIcon, modsIcon, preferencesIcon } from "./icons";
 import { BedrockPage } from "./pages/Bedrock";
 import { Explore } from "./pages/Explore";
 import { GameConfigPage } from "./pages/GameConfig";
 import { InstanceDetail } from "./pages/InstanceDetail";
-import { Instances } from "./pages/Instances";
+import { Instances, byRecent } from "./pages/Instances";
 import { Preferences } from "./pages/Preferences";
 import { Button } from "./ui";
 import { useLauncher } from "./useLauncher";
 
 const pages = [
-  { id: "instances", label: "Instâncias", icon: instancesIcon },
-  { id: "mods", label: "Mods e modpacks", icon: modsIcon },
-  { id: "config", label: "Config universal", icon: configIcon },
-  { id: "bedrock", label: "Bedrock", icon: bedrockIcon },
-  { id: "preferences", label: "Preferências", icon: preferencesIcon },
+  { id: "instances", label: "Instâncias", short: "Jogar", icon: instancesIcon },
+  { id: "mods", label: "Mods e modpacks", short: "Mods", icon: modsIcon },
+  { id: "config", label: "Config universal", short: "Config", icon: configIcon },
+  { id: "bedrock", label: "Bedrock", short: "Bedrock", icon: bedrockIcon },
+  { id: "preferences", label: "Preferências", short: "Ajustes", icon: preferencesIcon },
 ] as const;
 
 type PageId = (typeof pages)[number]["id"];
@@ -31,6 +33,7 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   // Instância escolhida para receber mods; sem ela, a busca é de modpacks.
   const [targetId, setTargetId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const { data, progress, error, dismissError, run, sound } = useLauncher();
   const openInstance = data?.instances.find(({ id }) => id === openId);
@@ -57,6 +60,15 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const selected =
+    data?.instances.find(({ id }) => id === selectedId) ?? byRecent(data?.instances ?? [])[0];
+  const home = page === "instances" && !openInstance;
+  const shown = openInstance ?? selected;
+  const biome = page === "bedrock" ? "cerejeira" : shown ? biomeOf(shown.id) : "floresta";
+  useEffect(() => {
+    document.documentElement.style.setProperty("--accent", biomes[biome].accent);
+  }, [biome]);
+
   const changeTheme = (next: Theme) => {
     document.documentElement.dataset.theme = next;
     setTheme(next);
@@ -81,7 +93,18 @@ export function App() {
             }}
           />
         ) : (
-          <Instances data={data} progress={progress} run={run} onOpen={setOpenId} />
+          <Instances
+            data={data}
+            progress={progress}
+            run={run}
+            selected={selected}
+            onSelect={setSelectedId}
+            onOpen={setOpenId}
+            onExplore={() => {
+              setTargetId(null);
+              setPage("mods");
+            }}
+          />
         );
       case "mods":
         return (
@@ -112,45 +135,62 @@ export function App() {
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">
-        <div className="flex h-full flex-col">
+        <div className="relative flex h-full flex-col">
+          {home && data && (
+            <div className="absolute inset-0 overflow-hidden">
+              <Backdrop biome={biome} seed={selected?.id ?? "tri"} tile={26} />
+              <div className="absolute inset-0 bg-linear-to-t from-[#07090c] via-[#07090c]/35 via-40% to-transparent" />
+              <div className="absolute inset-0 bg-linear-to-r from-[#07090c]/65 to-transparent to-55%" />
+            </div>
+          )}
           <TitleBar tiling={data?.tiling ?? true} />
-          <div className="flex min-h-0 flex-1">
+          <div className="relative flex min-h-0 flex-1">
             <nav
               aria-label="Seções"
-              className="flex w-13 shrink-0 flex-col gap-0.5 px-2 pt-1 pb-2 sm:w-52"
+              className="on-dark flex w-19 shrink-0 flex-col gap-1 px-2 pt-2 pb-3"
             >
-              {pages.map(({ id, label, icon }) => (
+              {pages.map(({ id, label, short, icon }) => (
                 <button
                   key={id}
                   type="button"
-                  title={window.innerWidth < 640 ? label : undefined}
+                  title={label}
                   aria-label={label}
                   aria-current={page === id ? "page" : undefined}
                   onClick={() => {
                     setPage(id);
                     setOpenId(null);
                   }}
-                  className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted transition-colors last:mt-auto hover:bg-hover hover:text-text aria-[current]:bg-hover aria-[current]:text-text"
+                  className="relative flex h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium text-white/65 transition-colors last:mt-auto hover:bg-white/10 hover:text-white aria-[current]:text-accent"
                 >
+                  {page === id && (
+                    <m.span
+                      layout={false}
+                      className="absolute top-3 bottom-3 -left-2 w-[3px] rounded-r bg-accent"
+                      initial={{ scaleY: 0 }}
+                      animate={{ scaleY: 1 }}
+                    />
+                  )}
                   {icon}
-                  <span className="hidden truncate sm:inline">{label}</span>
+                  {short}
                 </button>
               ))}
             </nav>
-            <main className="relative min-w-0 flex-1 overflow-y-auto rounded-tl-xl border-t border-l border-line bg-panel p-6">
+            <main
+              className={`relative min-w-0 flex-1 ${home ? "px-8" : "overflow-y-auto rounded-tl-xl bg-panel p-8"}`}
+            >
               <m.div
                 key={`${page} ${openInstance?.id ?? ""}`}
                 className="h-full"
-                initial={{ opacity: 0, y: 6 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ type: "spring", stiffness: 520, damping: 40 }}
+                transition={{ type: "spring", stiffness: 480, damping: 38 }}
               >
                 {content()}
               </m.div>
               {error && (
                 <div
                   role="alert"
-                  className="fixed right-4 bottom-4 flex max-w-md items-center gap-3 rounded-lg border border-line bg-bg p-3 text-[13px] shadow-lg"
+                  className="fixed right-4 bottom-4 flex max-w-md items-center gap-3 rounded-lg border border-line bg-card p-3 text-[13px] text-text shadow-2xl"
                 >
                   <span className="min-w-0 break-words">{error}</span>
                   <Button onClick={dismissError}>Fechar</Button>

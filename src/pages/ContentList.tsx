@@ -40,7 +40,7 @@ export function ContentList(props: {
   return (
     <section className="mb-8">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[13px] font-semibold">
+        <h2 className="text-[15px]">
           {pack ? `${pack.title} ${pack.version_number}` : "Conteúdo"}
         </h2>
         <div className="flex flex-wrap gap-2">
@@ -63,7 +63,8 @@ export function ContentList(props: {
                 setMessage(null);
                 const changed = await run(updateContent(id));
                 if (changed === 0) setMessage("Tudo já está na versão mais nova.");
-                if (changed) setMessage(`${changed} ${changed === 1 ? "item mudou" : "itens mudaram"}.`);
+                if (changed)
+                  setMessage(`${changed} ${changed === 1 ? "item mudou" : "itens mudaram"}.`);
                 load();
               }}
             >
@@ -79,21 +80,21 @@ export function ContentList(props: {
         </p>
       )}
       {items.length === 0 ? (
-        <p className="rounded-lg border border-line p-3 text-[13px] text-muted">
+        <p className="rounded-lg border border-line bg-card p-4 text-[13px] text-muted">
           {props.instance.loader
             ? "Nenhum mod, resource pack ou shader instalado."
             : "Nenhum resource pack ou shader instalado. Para usar mods, crie a instância com um loader."}
         </p>
       ) : (
-        <ul className="max-h-96 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+        <ul className="max-h-96 divide-y divide-line overflow-y-auto rounded-lg border border-line bg-card">
           {items.map((item) => (
             <li
               key={item.path}
               // O navegador só monta as linhas visíveis; modpacks têm centenas.
-              className="flex h-12 items-center justify-between gap-3 px-3 [contain-intrinsic-size:auto_3rem] [content-visibility:auto]"
+              className="flex h-12 items-center justify-between gap-3 px-4 [contain-intrinsic-size:auto_3rem] [content-visibility:auto]"
             >
               <div className="min-w-0">
-                <p className="truncate text-[13px]">{item.title}</p>
+                <p className="truncate text-[13px] font-medium">{item.title}</p>
                 <p className="truncate text-xs text-muted">
                   {[
                     kinds[item.kind],

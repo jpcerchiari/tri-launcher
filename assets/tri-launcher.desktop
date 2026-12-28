@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Tru Launcher
+Name=Tri Launcher
 Comment=Launcher de Minecraft Java e Bedrock
-Exec=tru-launcher
-Icon=tru-launcher
+Exec=tri-launcher
+Icon=tri-launcher
 Categories=Game;

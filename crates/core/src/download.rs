@@ -53,7 +53,7 @@ pub struct Downloader {
 impl Downloader {
     pub fn new() -> Result<Self> {
         let client = reqwest::Client::builder()
-            .user_agent(concat!("tru-launcher/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("tri-launcher/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(30))
             .build()?;

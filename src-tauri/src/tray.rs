@@ -16,11 +16,11 @@ pub struct GameTray {
 
 impl Tray for GameTray {
     fn id(&self) -> String {
-        "tru-launcher".into()
+        "tri-launcher".into()
     }
 
     fn title(&self) -> String {
-        format!("Tru Launcher: {}", self.name)
+        format!("Tri Launcher: {}", self.name)
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
@@ -46,7 +46,7 @@ impl Tray for GameTray {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         vec![
             StandardItem {
-                label: "Abrir o Tru Launcher".into(),
+                label: "Abrir o Tri Launcher".into(),
                 activate: Box::new(|tray: &mut Self, _| open(&tray.app)),
                 ..Default::default()
             }

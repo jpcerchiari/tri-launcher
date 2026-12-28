@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   type GameVersion,
   type Instance,
@@ -11,6 +11,10 @@ import {
   stop,
   versions,
 } from "../api";
+import { Hero, HeroText, ProgressBar } from "../Hero";
+import { Player } from "../Player";
+import { Scene } from "../Scene";
+import { biomeOf } from "../scene";
 import { Button, Dialog, TextField, inputClass } from "../ui";
 import type { Run } from "../useLauncher";
 
@@ -35,11 +39,17 @@ export function describe({ version, loader }: Instance) {
   return loader ? `${version}, ${loaderNames[loader.kind]} ${loader.version}` : version;
 }
 
-export function PlayButton({ data, id, run }: { data: Snapshot; id: string; run: Run }) {
+export function PlayButton(props: { data: Snapshot; id: string; run: Run; big?: boolean }) {
+  const { data, id, run } = props;
+  const className = props.big ? "h-12 px-12 text-[17px] display" : "";
   const status = data.status[id];
   if (status) {
     return (
-      <Button onClick={() => void run(stop(id))}>
+      <Button
+        variant={props.big ? "glass" : "plain"}
+        className={className}
+        onClick={() => void run(stop(id))}
+      >
         {status === "running" ? "Fechar jogo" : "Cancelar"}
       </Button>
     );
@@ -47,8 +57,9 @@ export function PlayButton({ data, id, run }: { data: Snapshot; id: string; run:
   return (
     <Button
       variant="primary"
+      className={className}
       disabled={!data.can_play}
-      title={data.can_play ? undefined : "Entre com sua conta Microsoft em Preferências"}
+      title={data.can_play ? undefined : "Entre com sua conta Microsoft"}
       onClick={() => void run(play(id))}
     >
       Jogar
@@ -67,6 +78,55 @@ export function StatusLine(props: { data: Snapshot; id: string; progress?: Progr
     <>
       {stages[progress.stage]}: {progress.done} de {progress.total}
     </>
+  );
+}
+
+function InstanceDetails(props: { instance: Instance; data: Snapshot; progress?: Progress }) {
+  const { instance, data } = props;
+  if (data.status[instance.id]) {
+    return <StatusLine data={data} id={instance.id} progress={props.progress} />;
+  }
+  return (
+    <>
+      {`Minecraft ${describe(instance)}, ${when(instance.last_played)}`}
+      {!data.can_play && (
+        <span className="mt-1 block">Para jogar, entre com sua conta Microsoft.</span>
+      )}
+    </>
+  );
+}
+
+function InstanceActions(props: {
+  instance: Instance;
+  data: Snapshot;
+  progress?: Progress;
+  run: Run;
+  children?: ReactNode;
+}) {
+  const { instance, data, progress } = props;
+  const downloading =
+    data.status[instance.id] === "installing" && progress && progress.done < progress.total;
+  return (
+    <>
+      <PlayButton big data={data} id={instance.id} run={props.run} />
+      {props.children}
+      {downloading && <ProgressBar value={progress.done / progress.total} />}
+    </>
+  );
+}
+
+/** Topo da página de uma instância, com a paisagem dela. */
+export function InstanceHero(props: Parameters<typeof InstanceActions>[0]) {
+  const { instance } = props;
+  return (
+    <Hero
+      biome={biomeOf(instance.id)}
+      seed={instance.id}
+      title={instance.name}
+      detail={<InstanceDetails {...props} />}
+    >
+      <InstanceActions {...props} />
+    </Hero>
   );
 }
 
@@ -191,68 +251,118 @@ export function Instances(props: {
   data: Snapshot;
   progress: Record<string, Progress>;
   run: Run;
+  /** Instância em destaque, que dá a paisagem e a cor da janela. */
+  selected: Instance | undefined;
+  onSelect: (id: string) => void;
   onOpen: (id: string) => void;
+  onExplore: () => void;
 }) {
-  const { data, run } = props;
+  const { data, run, selected } = props;
   const [creating, setCreating] = useState(false);
-  const createButton = (
-    <Button
-      variant={data.instances.length ? "plain" : "primary"}
-      onClick={() => setCreating(true)}
-    >
-      Nova instância
-    </Button>
-  );
+  const create = () => setCreating(true);
+  const error = selected && !data.status[selected.id] && data.errors[selected.id];
+  const progress = selected && props.progress[selected.id];
 
   return (
     <>
-      {data.instances.length === 0 ? (
-        <div className="grid h-full place-content-center justify-items-center gap-2 text-center">
-          <h1 className="text-lg font-semibold">Nenhuma instância</h1>
-          <p className="mb-3 max-w-sm text-sm text-balance text-muted">
-            Cada instância é uma instalação separada do Java Edition, com sua versão, seus mundos
-            e seus mods.
-          </p>
-          {createButton}
-        </div>
-      ) : (
-        <div className="mx-auto max-w-3xl">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h1 className="text-lg font-semibold">Instâncias</h1>
-            {createButton}
-          </div>
-          <ul className="divide-y divide-line rounded-lg border border-line">
-            {data.instances.map((instance) => (
-              <li key={instance.id} className="flex items-center gap-3 pr-3">
-                <button
-                  type="button"
-                  onClick={() => props.onOpen(instance.id)}
-                  className="min-w-0 flex-1 rounded-lg px-4 py-3 text-left transition-colors hover:bg-hover"
+      <div className="on-dark -mx-8 flex h-full flex-col overflow-y-auto px-8">
+        {selected ? (
+          <>
+            <div className="mt-auto flex flex-col gap-5 md:mt-0 md:min-h-64 md:flex-1 md:flex-row-reverse md:items-end md:justify-between">
+              <Player data={data} run={run} />
+              <div className="min-w-0">
+                <HeroText
+                  title={selected.name}
+                  detail={<InstanceDetails instance={selected} data={data} progress={progress} />}
+                />
+                {error && (
+                  <p role="alert" className="mt-2 max-w-xl text-[13px] font-medium text-[#ff9aa0]">
+                    {error}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="mt-6 mb-9 flex flex-wrap items-center gap-3">
+              <InstanceActions instance={selected} data={data} progress={progress} run={run}>
+                <Button
+                  variant="glass"
+                  className="h-12 px-5"
+                  onClick={() => props.onOpen(selected.id)}
                 >
-                  <span className="block truncate text-sm font-medium">{instance.name}</span>
-                  <span className="block truncate text-[13px] text-muted tabular-nums">
-                    {data.status[instance.id] ? (
-                      <StatusLine
-                        data={data}
-                        id={instance.id}
-                        progress={props.progress[instance.id]}
-                      />
-                    ) : data.errors[instance.id] ? (
-                      <span className="text-danger">{data.errors[instance.id]}</span>
-                    ) : (
-                      `${describe(instance)}, ${when(instance.last_played)}`
-                    )}
-                  </span>
-                </button>
-                <PlayButton data={data} id={instance.id} run={run} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {creating && (
-        <CreateDialog onClose={() => setCreating(false)} onCreated={props.onOpen} />
-      )}
+                  Mods e ajustes
+                </Button>
+              </InstanceActions>
+              <div className="flex gap-2 md:ml-auto">
+                <Button variant="glass" className="h-12 px-5" onClick={props.onExplore}>
+                  Instalar modpack
+                </Button>
+                <Button variant="glass" className="h-12 px-5" onClick={create}>
+                  Nova instância
+                </Button>
+              </div>
+            </div>
+            <ul className="-mx-8 flex shrink-0 gap-3 overflow-x-auto px-8 pt-1 pb-6 [scrollbar-width:none]">
+              {byRecent(data.instances).map((instance) => (
+                <li key={instance.id} className="shrink-0">
+                  <button
+                    type="button"
+                    aria-pressed={instance.id === selected.id}
+                    onClick={() => props.onSelect(instance.id)}
+                    onDoubleClick={() => props.onOpen(instance.id)}
+                    onFocus={(e) => e.currentTarget.scrollIntoView?.({ inline: "nearest" })}
+                    className="group block w-44 rounded-lg text-left text-white"
+                  >
+                    <span className="relative block h-24 overflow-hidden rounded-lg border-2 border-white/15 transition-colors group-hover:border-white/50 group-aria-pressed:border-accent">
+                      <Scene biome={biomeOf(instance.id)} seed={instance.id} tile={11} />
+                    </span>
+                    <span className="mt-2 block truncate text-[13px] font-semibold text-white/75 transition-colors group-hover:text-white group-aria-pressed:text-white">
+                      {instance.name}
+                    </span>
+                    <span className="block truncate text-xs text-white/65 tabular-nums">
+                      {data.status[instance.id] ? (
+                        <StatusLine
+                          data={data}
+                          id={instance.id}
+                          progress={props.progress[instance.id]}
+                        />
+                      ) : (
+                        describe(instance)
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <div className="mt-auto flex flex-col gap-5 pb-10 md:mt-0 md:min-h-64 md:flex-1 md:flex-row-reverse md:items-end md:justify-between">
+            <Player data={data} run={run} />
+            <div className="min-w-0">
+              <HeroText
+                title="Nenhuma instância"
+                detail="Crie a primeira ou comece por um modpack pronto. Cada uma tem sua versão, seus mundos e seus mods."
+              />
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Button
+                  variant="primary"
+                  className="display h-12 px-9 text-[17px]"
+                  onClick={create}
+                >
+                  Nova instância
+                </Button>
+                <Button variant="glass" className="h-12 px-6" onClick={props.onExplore}>
+                  Ver modpacks
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      {creating && <CreateDialog onClose={() => setCreating(false)} onCreated={props.onSelect} />}
     </>
   );
+}
+
+export function byRecent(instances: Instance[]) {
+  return instances.toSorted((a, b) => (b.last_played ?? 0) - (a.last_played ?? 0));
 }

@@ -4,7 +4,7 @@
 # Uso: scripts/measure.sh [repetições]
 set -euo pipefail
 
-bin="$(dirname "$0")/../target/release/tru-launcher"
+bin="$(dirname "$0")/../target/release/tri-launcher"
 runs="${1:-5}"
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
@@ -16,7 +16,7 @@ descendants() {
 }
 
 for run in $(seq "$runs"); do
-  TRU_BENCH=1 "$bin" >"$log" 2>/dev/null &
+  TRI_BENCH=1 "$bin" >"$log" 2>/dev/null &
   pid=$!
   for _ in $(seq 100); do
     grep -q ui_ready_ms "$log" && break

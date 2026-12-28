@@ -1,4 +1,4 @@
-# Tru Launcher
+# Tri Launcher
 
 Launcher de Minecraft Java e Bedrock para Linux, feito com Tauri 2, Rust e React.
 Em construção: veja [docs/plano.md](docs/plano.md).

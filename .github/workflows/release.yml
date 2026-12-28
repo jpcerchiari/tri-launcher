@@ -26,23 +26,23 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
       - name: Build
         env:
-          TRU_CLIENT_ID: ${{ vars.TRU_CLIENT_ID }}
+          TRI_CLIENT_ID: ${{ vars.TRI_CLIENT_ID }}
         run: |
           npm ci
           npm run tauri build -- --no-bundle -- --locked
       - name: Pacote
         run: |
-          dir=tru-launcher-linux-x86_64
-          install -Dm755 target/release/tru-launcher "$dir/tru-launcher"
-          install -Dm644 assets/tru-launcher.desktop assets/icon.svg -t "$dir"
+          dir=tri-launcher-linux-x86_64
+          install -Dm755 target/release/tri-launcher "$dir/tri-launcher"
+          install -Dm644 assets/tri-launcher.desktop assets/icon.svg -t "$dir"
           tar -czf "$dir.tar.gz" "$dir"
           sha256sum "$dir.tar.gz" > "$dir.tar.gz.sha256"
       - uses: actions/upload-artifact@v7
         with:
-          name: tru-launcher-linux-x86_64
-          path: tru-launcher-linux-x86_64.tar.gz*
+          name: tri-launcher-linux-x86_64
+          path: tri-launcher-linux-x86_64.tar.gz*
       - name: Publica o release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes tru-launcher-linux-x86_64.tar.gz*
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes tri-launcher-linux-x86_64.tar.gz*

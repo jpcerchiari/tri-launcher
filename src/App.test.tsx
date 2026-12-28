@@ -40,6 +40,7 @@ const hit: api.Hit = {
   author: "Autor",
   downloads: 1500,
   icon_url: null,
+  color: null,
 };
 const snapshot: api.Snapshot = {
   tiling: false,
@@ -136,12 +137,43 @@ test("não perde a config ao trocar de página antes de salvar", async () => {
 test("só exclui a instância depois de confirmar", async () => {
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: /^Mundo/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
   go("Excluir");
   expect(api.deleteInstance).not.toHaveBeenCalled();
   const buttons = screen.getAllByRole("button", { name: "Excluir" });
   fireEvent.click(buttons[buttons.length - 1]!);
   expect(api.deleteInstance).toHaveBeenCalledWith("mundo");
+});
+
+test("escolher uma instância na estante a põe em destaque", async () => {
+  const other = { ...instance, id: "outro", name: "Outro" };
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance, other] });
+  render(<App />);
+  expect((await screen.findByRole("heading")).textContent).toBe("Mundo");
+  fireEvent.click(screen.getByRole("button", { name: /^Outro/ }));
+  expect(screen.getByRole("heading").textContent).toBe("Outro");
+});
+
+test("o boneco da página inicial abre a troca de conta", async () => {
+  const accounts = [
+    { uuid: "a1", username: "Ana", xuid: "" },
+    { uuid: "b2", username: "Bia", xuid: "" },
+  ];
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, accounts: { accounts, active: "a1" } });
+  vi.mocked(api.setActiveAccount).mockResolvedValue();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Skin de Ana" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Bia" }));
+  expect(api.setActiveAccount).toHaveBeenCalledWith("b2");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("sem conta, o boneco leva ao login", async () => {
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, can_login: true });
+  vi.mocked(api.login).mockResolvedValue({ code: "ABCD", url: "https://microsoft.com/link" });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Entrar com sua conta" }));
+  expect(await screen.findByText("ABCD")).toBeTruthy();
 });
 
 test("não deixa jogar sem conta", async () => {
@@ -154,7 +186,7 @@ test("não deixa jogar sem conta", async () => {
 test("instala um mod na instância escolhida", async () => {
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: /^Mundo/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
   fireEvent.click(await screen.findByRole("button", { name: "Adicionar" }));
   await vi.waitFor(() => expect(api.search).toHaveBeenCalledWith("", "mod", "mundo", 0));
   fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
@@ -174,7 +206,7 @@ test("navega pelo teclado e só toca sons quando ligados", async () => {
   vi.mocked(api.playBedrock).mockRejectedValue("falhou");
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
   const { unmount } = render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: /^Mundo/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
   await screen.findByRole("button", { name: "Adicionar" });
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(await screen.findByRole("button", { name: /^Mundo/ })).toBeTruthy();

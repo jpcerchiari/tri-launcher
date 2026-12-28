@@ -263,7 +263,7 @@ async fn session(state: &AppState) -> Result<Session> {
 }
 
 pub fn demo() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("TRU_DEMO").is_some()
+    cfg!(debug_assertions) && std::env::var_os("TRI_DEMO").is_some()
 }
 
 async fn prepare(app: &AppHandle, instance: &Instance) -> Result<Installed> {

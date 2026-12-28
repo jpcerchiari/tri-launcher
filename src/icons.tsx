@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 const icon = (paths: ReactNode) => (
   <svg
     viewBox="0 0 16 16"
-    className="size-4 shrink-0"
+    className="size-5 shrink-0"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.4"
+    strokeWidth="1.5"
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
@@ -51,3 +51,16 @@ export const preferencesIcon = icon(
 export const minimizeIcon = icon(<path d="M4 8h8" />);
 export const maximizeIcon = icon(<rect x="4" y="4" width="8" height="8" rx="1" />);
 export const closeIcon = icon(<path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />);
+
+/** As três faces de um bloco: a marca do Tri Launcher. */
+export const logo = (
+  <svg
+    viewBox="0 0 32 32"
+    className="size-6 shrink-0 fill-accent transition-[fill]"
+    aria-hidden="true"
+  >
+    <path d="M16 3 27 9 16 15 5 9z" />
+    <path d="M4 11.2 15 17.2V29L4 23z" opacity="0.55" />
+    <path d="M28 11.2 17 17.2V29l11-6z" opacity="0.8" />
+  </svg>
+);

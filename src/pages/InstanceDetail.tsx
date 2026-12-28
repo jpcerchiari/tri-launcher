@@ -15,7 +15,7 @@ import { Button, Dialog, Section, SliderRow, TextField } from "../ui";
 import type { Run } from "../useLauncher";
 import { memoryRow, splitArgs } from "./GameConfig";
 import { ContentList } from "./ContentList";
-import { PlayButton, StatusLine, describe } from "./Instances";
+import { InstanceHero } from "./Instances";
 
 function Log({ id }: { id: string }) {
   const [lines, setLines] = useState<string[]>([]);
@@ -42,7 +42,7 @@ function Log({ id }: { id: string }) {
   if (lines.length === 0) return null;
   return (
     <section>
-      <h2 className="mb-2 text-[13px] font-semibold">Log da última partida</h2>
+      <h2 className="mb-2.5 text-[15px]">Log da última partida</h2>
       <pre
         ref={box}
         tabIndex={0}
@@ -115,62 +115,52 @@ export function InstanceDetail(props: {
   const error = data.errors[instance.id];
 
   return (
-    <div className="mx-auto max-w-xl pb-6">
-      <button
-        type="button"
-        onClick={() => props.onOpen(null)}
-        className="mb-3 rounded text-[13px] text-muted transition-colors hover:text-text"
-      >
-        ← Instâncias
-      </button>
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-lg font-semibold">{instance.name}</h1>
-          <p className="text-[13px] text-muted tabular-nums">
-            {data.status[instance.id] ? (
-              <StatusLine data={data} id={instance.id} progress={props.progress} />
-            ) : (
-              `Minecraft ${describe(instance)}`
-            )}
+    <div className="pb-6">
+      <InstanceHero instance={instance} data={data} progress={props.progress} run={run}>
+        <Button variant="glass" className="h-12 px-5" onClick={() => props.onOpen(null)}>
+          Voltar
+        </Button>
+      </InstanceHero>
+      <div className="mx-auto max-w-3xl">
+        {error && !data.status[instance.id] && (
+          <p
+            role="alert"
+            className="mb-5 rounded-lg border border-danger p-3 text-[13px] font-medium text-danger"
+          >
+            {error}
           </p>
+        )}
+        <div className="mb-8 flex flex-wrap gap-2">
+          <Button onClick={() => void run(openInstanceFolder(instance.id))}>Abrir pasta</Button>
+          <Button
+            disabled={busy}
+            onClick={async () => {
+              setCopying(true);
+              const id = await run(duplicateInstance(instance.id));
+              setCopying(false);
+              if (id) props.onOpen(id);
+            }}
+          >
+            {copying ? "Duplicando…" : "Duplicar"}
+          </Button>
+          <Button disabled={busy} onClick={() => setConfirming("config")}>
+            Aplicar config universal
+          </Button>
+          <Button variant="danger" disabled={busy} onClick={() => setConfirming("delete")}>
+            Excluir
+          </Button>
         </div>
-        <PlayButton data={data} id={instance.id} run={run} />
-      </div>
-      {error && !data.status[instance.id] && (
-        <p role="alert" className="mb-5 rounded-lg border border-line p-3 text-[13px] text-danger">
-          {error}
-        </p>
-      )}
-      <div className="mb-8 flex flex-wrap gap-2">
-        <Button onClick={() => void run(openInstanceFolder(instance.id))}>Abrir pasta</Button>
-        <Button
-          disabled={busy}
-          onClick={async () => {
-            setCopying(true);
-            const id = await run(duplicateInstance(instance.id));
-            setCopying(false);
-            if (id) props.onOpen(id);
-          }}
-        >
-          {copying ? "Duplicando…" : "Duplicar"}
-        </Button>
-        <Button disabled={busy} onClick={() => setConfirming("config")}>
-          Aplicar config universal
-        </Button>
-        <Button variant="danger" disabled={busy} onClick={() => setConfirming("delete")}>
-          Excluir
-        </Button>
-      </div>
 
-      <ContentList instance={instance} busy={busy} run={run} onExplore={props.onExplore} />
-      <Settings
-        key={`${instance.memory_mb} ${instance.jvm_args.join(" ")} ${instance.name}`}
-        instance={instance}
-        totalMemoryMb={data.total_memory_mb}
-        busy={busy}
-        run={run}
-      />
-      <Log id={instance.id} />
+        <ContentList instance={instance} busy={busy} run={run} onExplore={props.onExplore} />
+        <Settings
+          key={`${instance.memory_mb} ${instance.jvm_args.join(" ")} ${instance.name}`}
+          instance={instance}
+          totalMemoryMb={data.total_memory_mb}
+          busy={busy}
+          run={run}
+        />
+        <Log id={instance.id} />
+      </div>
 
       {confirming === "delete" && (
         <Dialog title={`Excluir “${instance.name}”?`} onClose={() => setConfirming(null)}>

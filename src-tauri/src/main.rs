@@ -5,7 +5,7 @@ mod window;
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
     time::Instant,
 };
@@ -21,6 +21,7 @@ use launcher_core::{
     instances::Instances,
     paths::Paths,
     settings::Settings,
+    skins::Skins,
 };
 use tauri::{Manager, RunEvent, async_runtime::JoinHandle};
 
@@ -30,6 +31,7 @@ pub struct AppState {
     paths: Paths,
     downloader: Downloader,
     accounts: Accounts,
+    skins: Skins,
     instances: Instances,
     content: Content,
     managed: Managed,
@@ -62,6 +64,19 @@ impl AppState {
             Some(error) => errors.insert(id.to_owned(), error),
             None => errors.remove(id),
         };
+    }
+}
+
+/// O app já se chamou Tru Launcher; aproveita as pastas daquela época.
+fn adopt_old_name(dir: &Path) {
+    let old = dir.with_file_name("io.github.jpcerchiari.trulauncher");
+    if old.is_dir()
+        && !dir.join("settings.json").exists()
+        && !dir.join("instances").exists()
+        && (!dir.exists() || std::fs::remove_dir(dir).is_ok())
+        && let Err(e) = std::fs::rename(&old, dir)
+    {
+        eprintln!("não foi possível aproveitar {}: {e}", old.display());
     }
 }
 
@@ -113,11 +128,15 @@ fn main() {
             commands::cancel_login,
             commands::set_active_account,
             commands::remove_account,
+            commands::read_skin,
             commands::ui_ready,
         ])
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             let paths = Paths::new(app.path().app_data_dir()?);
+            for dir in [&config_dir, &paths.root] {
+                adopt_old_name(dir);
+            }
             let settings_path = config_dir.join("settings.json");
             let settings = Settings::load(&settings_path).unwrap_or_else(|e| {
                 eprintln!("preferências ignoradas: {e}");
@@ -126,13 +145,14 @@ fn main() {
             let downloader = Downloader::new()?;
             let accounts = Accounts::new(
                 downloader.client().clone(),
-                option_env!("TRU_CLIENT_ID").map(str::to_owned),
+                option_env!("TRI_CLIENT_ID").map(str::to_owned),
                 Endpoints::default(),
                 config_dir.join("accounts.json"),
             );
             let instances = Instances::new(paths.root.join("instances"));
             app.manage(AppState {
                 managed: Managed::new(&paths),
+                skins: Skins::new(downloader.client().clone(), paths.root.join("skins")),
                 content: Content::new(&paths, downloader.clone(), instances.clone()),
                 instances,
                 paths,
@@ -149,7 +169,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("falha ao iniciar o Tru Launcher")
+        .expect("falha ao iniciar o Tri Launcher")
         .run(|app, event| {
             // Sem janela durante o jogo, o launcher continua vivo até ele fechar.
             if let RunEvent::ExitRequested {

@@ -23,16 +23,20 @@ export function Preferences(props: {
   onTheme: (theme: Theme) => void;
 }) {
   return (
-    <div className="mx-auto max-w-xl">
-      <h1 className="mb-6 text-lg font-semibold">Preferências</h1>
+    <div className="mx-auto max-w-2xl">
+      <h1 className="mb-6 text-4xl">Preferências</h1>
       <Accounts data={props.data} run={props.run} />
       <Section title="Aparência">
         <Row label="Tema">
-          <div role="radiogroup" aria-label="Tema" className="flex rounded-lg border border-line p-0.5">
+          <div
+            role="radiogroup"
+            aria-label="Tema"
+            className="flex gap-1 rounded-md border border-line bg-bg p-0.5"
+          >
             {themes.map(({ value, label }) => (
               <label
                 key={value}
-                className="rounded-md px-3 py-1 text-[13px] text-muted transition-colors hover:text-text has-checked:bg-hover has-checked:text-text has-focus-visible:outline-2 has-focus-visible:outline-accent"
+                className="rounded-md px-3 py-1 text-[13px] font-semibold text-muted transition-colors hover:text-text has-checked:bg-accent has-checked:text-on-accent has-focus-visible:outline-2 has-focus-visible:outline-(--focus)"
               >
                 <input
                   type="radio"

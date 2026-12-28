@@ -399,7 +399,7 @@ fn now() -> u64 {
 }
 
 fn entry(uuid: &str) -> Result<keyring::Entry> {
-    Ok(keyring::Entry::new("tru-launcher", uuid)?)
+    Ok(keyring::Entry::new("tri-launcher", uuid)?)
 }
 
 async fn save_tokens(uuid: &str, tokens: &Tokens) -> Result<()> {

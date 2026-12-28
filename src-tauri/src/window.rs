@@ -1,4 +1,3 @@
-use launcher_core::settings::Theme;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, window::Color};
 
 use crate::AppState;
@@ -11,12 +10,10 @@ pub fn show(app: &AppHandle) -> tauri::Result<()> {
     }
     let theme = app.state::<AppState>().settings.lock().unwrap().theme;
     // O tema entra antes do primeiro quadro para a janela não piscar.
-    let background = match theme {
-        Theme::Light => Color(247, 247, 248, 255),
-        Theme::System | Theme::Dark => Color(14, 15, 17, 255),
-    };
+    // A moldura e as paisagens são escuras nos dois temas.
+    let background = Color(7, 9, 12, 255);
     WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-        .title("Tru Launcher")
+        .title("Tri Launcher")
         .inner_size(1080.0, 700.0)
         .min_inner_size(480.0, 360.0)
         .decorations(false)

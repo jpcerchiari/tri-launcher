@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="64" y="64" width="896" height="896" rx="208" fill="#15171a"/>
-  <rect x="264" y="280" width="496" height="152" rx="28" fill="#4cc38a"/>
-  <rect x="436" y="464" width="152" height="280" rx="28" fill="#2b9a66"/>
+  <rect x="48" y="48" width="928" height="928" rx="200" fill="#0c0e12"/>
+  <g transform="translate(192 192) scale(20)" fill="#62e88c">
+    <path d="M16 3 27 9 16 15 5 9z" opacity="1"/>
+    <path d="M4 11.2 15 17.2V29L4 23z" opacity="0.55"/>
+    <path d="M28 11.2 17 17.2V29l11-6z" opacity="0.8"/>
+  </g>
 </svg>

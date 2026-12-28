@@ -21,7 +21,7 @@ Fora da primeira versão: importar de outros launchers e backup de mundos.
 
 O login precisa de um app registrado no Azure e liberado para a API do Minecraft
 (https://aka.ms/AppRegInfo). O ID do app é público e entra no build pela variável
-`TRU_CLIENT_ID` do repositório (Settings, Secrets and variables, Actions, Variables).
+`TRI_CLIENT_ID` do repositório (Settings, Secrets and variables, Actions, Variables).
 
 ## Decisões
 
@@ -34,10 +34,11 @@ O login precisa de um app registrado no Azure e liberado para a API do Minecraft
 - **Excluir uma instância usa a lixeira do sistema**, porque a pasta guarda os mundos.
 - **Arquivos de mods são hardlinks** para `store/`, então um mod em cinco instâncias ocupa espaço uma vez. Nada é apagado de `store/` ainda, porque o desfazer depende dele.
 - **Desfazer guarda as últimas 10 mudanças** de conteúdo por instância. Mundos e `options.txt` nunca entram.
-
 - **Bandeja só durante o jogo.** Sem bandeja no sistema, a janela volta quando o jogo fecha ou quando o launcher é aberto de novo.
 - **O motor padrão do Bedrock é o [BedrockOnLinux](https://github.com/Wyze3306/BedrockOnLinux) (MIT)**, que baixa o jogo da Microsoft com a conta do dono. O launcher o baixa na versão fixada em `bedrock_engine.rs`, confere o SHA-256 da lista do mesmo release e o usa pela linha de comando, em uma pasta própria. A lista vem do mesmo lugar que o arquivo, então pega download corrompido, não um release adulterado. O motor é trocável por umu ou outro launcher.
+- **Paisagens e boneco são desenhados em canvas 2D**, sem WebGL nem arquivos da Mojang. O boneco só gera quadros enquanto algo se move.
+- **Skin e capa vêm do perfil público** (`sessionserver.mojang.com`) e ficam guardadas em `skins/` para abrir na hora e sem internet.
 
 ## Teste sem conta
 
-Um build de desenvolvimento com `TRU_DEMO=1` abre o jogo no modo demo oficial. Builds de release sempre exigem conta.
+Um build de desenvolvimento com `TRI_DEMO=1` abre o jogo no modo demo oficial. Builds de release sempre exigem conta.

@@ -56,6 +56,8 @@ pub struct Hit {
     pub author: String,
     pub downloads: u64,
     pub icon_url: Option<String>,
+    /// Cor principal do projeto, em RGB.
+    pub color: Option<u32>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

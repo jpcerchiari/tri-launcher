@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { type Snapshot, cancelLogin, login, removeAccount, setActiveAccount } from "../api";
 import { Button, Dialog, Section } from "../ui";
 import type { Run } from "../useLauncher";
@@ -35,7 +35,7 @@ function LoginDialog({ onClose }: { onClose: () => void }) {
           <p className="text-muted">
             Digite este código em <span className="text-text select-text">{code.url}</span>:
           </p>
-          <p className="my-4 text-center text-2xl font-semibold tracking-widest select-text">
+          <p className="my-4 text-center display text-3xl tracking-widest select-text">
             {code.code}
           </p>
           <p className="text-muted">Esta janela fecha sozinha quando o login terminar.</p>
@@ -50,22 +50,27 @@ function LoginDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function Accounts({ data, run }: { data: Snapshot; run: Run }) {
+function AccountList(props: { data: Snapshot; run: Run; onChoose?: () => void }) {
+  const { data, run } = props;
   const [entering, setEntering] = useState(false);
   const [close] = useState(() => () => setEntering(false));
+  const group = useId();
   const { accounts, active } = data.accounts;
 
   return (
-    <Section title="Contas">
+    <>
       {accounts.map((account) => (
-        <div key={account.uuid} className="flex items-center justify-between gap-3 px-3 py-2">
+        <div key={account.uuid} className="flex items-center justify-between gap-3 px-4 py-3">
           <label className="flex min-w-0 items-center gap-2.5 text-[13px]">
             <input
               type="radio"
-              name="account"
+              name={group}
               className="accent-accent"
               checked={account.uuid === active}
-              onChange={() => void run(setActiveAccount(account.uuid))}
+              onChange={() => {
+                void run(setActiveAccount(account.uuid));
+                props.onChoose?.();
+              }}
             />
             <span className="truncate">{account.username}</span>
           </label>
@@ -77,7 +82,7 @@ export function Accounts({ data, run }: { data: Snapshot; run: Run }) {
           </Button>
         </div>
       ))}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <p className="max-w-xs text-[13px] text-muted">
           {data.can_login
             ? accounts.length
@@ -90,6 +95,32 @@ export function Accounts({ data, run }: { data: Snapshot; run: Run }) {
         </Button>
       </div>
       {entering && <LoginDialog onClose={close} />}
+    </>
+  );
+}
+
+export function Accounts(props: { data: Snapshot; run: Run }) {
+  return (
+    <Section title="Contas">
+      <AccountList {...props} />
     </Section>
+  );
+}
+
+/** Troca de conta ou, sem nenhuma, direto o login. */
+export function AccountsDialog(props: { data: Snapshot; run: Run; onClose: () => void }) {
+  const { data, onClose } = props;
+  const [close] = useState(() => onClose);
+  const [first] = useState(data.can_login && !data.accounts.accounts.length);
+  if (first) return <LoginDialog onClose={close} />;
+  return (
+    <Dialog title="Contas" onClose={onClose}>
+      <div className="divide-y divide-line rounded-lg border border-line bg-card">
+        <AccountList data={data} run={props.run} onChoose={onClose} />
+      </div>
+      <div className="mt-5 flex justify-end">
+        <Button onClick={onClose}>Fechar</Button>
+      </div>
+    </Dialog>
   );
 }
