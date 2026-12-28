@@ -4,7 +4,7 @@ pub mod accounts;
 pub mod config;
 pub mod download;
 pub mod error;
-mod files;
+pub mod files;
 pub mod install;
 pub mod instances;
 pub mod keys;

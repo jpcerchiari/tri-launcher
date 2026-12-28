@@ -25,6 +25,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
       - name: Build
+        env:
+          TRU_CLIENT_ID: ${{ vars.TRU_CLIENT_ID }}
         run: |
           npm ci
           npm run tauri build -- --no-bundle -- --locked

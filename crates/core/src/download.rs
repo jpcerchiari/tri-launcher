@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use futures_util::{StreamExt, TryStreamExt, stream};
+use futures_util::{StreamExt, TryStreamExt, stream::FuturesUnordered};
 use reqwest::{StatusCode, header};
 use serde::de::DeserializeOwned;
 use sha1::{Digest, Sha1};
@@ -108,15 +108,21 @@ impl Downloader {
             done_bytes.fetch_add(n, Ordering::Relaxed);
             report();
         };
-        stream::iter(jobs.iter().map(|job| async {
-            self.file(job, check, &add_bytes).await?;
-            done_files.fetch_add(1, Ordering::Relaxed);
-            report();
-            Ok::<_, Error>(())
-        }))
-        .buffer_unordered(PARALLEL)
-        .try_collect::<()>()
-        .await
+        let mut tasks = FuturesUnordered::new();
+        for job in jobs {
+            if tasks.len() == PARALLEL {
+                tasks.try_next().await?;
+            }
+            let (add_bytes, done_files, report) = (&add_bytes, &done_files, &report);
+            tasks.push(async move {
+                self.file(job, check, add_bytes).await?;
+                done_files.fetch_add(1, Ordering::Relaxed);
+                report();
+                Ok::<_, Error>(())
+            });
+        }
+        while tasks.try_next().await?.is_some() {}
+        Ok(())
     }
 
     async fn file(&self, job: &Job, check: Check, on_bytes: &(dyn Fn(u64) + Sync)) -> Result<()> {

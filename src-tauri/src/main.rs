@@ -1,59 +1,53 @@
+mod commands;
+mod games;
+mod window;
+
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{Mutex, OnceLock},
     time::Instant,
 };
 
-use launcher_core::settings::{Settings, Theme};
-use serde::Serialize;
-use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder, window::Color};
+use launcher_core::{
+    accounts::{Accounts, Endpoints},
+    config::GameConfig,
+    download::Downloader,
+    files,
+    instances::Instances,
+    paths::Paths,
+    settings::Settings,
+};
+use tauri::{Manager, RunEvent, async_runtime::JoinHandle};
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
 
-struct AppState {
+pub struct AppState {
+    paths: Paths,
+    downloader: Downloader,
+    accounts: Accounts,
+    instances: Instances,
+    games: games::Games,
     settings_path: PathBuf,
     settings: Mutex<Settings>,
+    config_path: PathBuf,
+    login: Mutex<Option<JoinHandle<()>>>,
+    last_errors: Mutex<HashMap<String, String>>,
 }
 
-#[derive(Serialize)]
-struct Bootstrap {
-    theme: Theme,
-    /// Em compositores tiling, minimizar e maximizar não fazem sentido.
-    tiling: bool,
-}
-
-#[tauri::command]
-fn bootstrap(state: State<'_, AppState>) -> Bootstrap {
-    Bootstrap {
-        theme: state.settings.lock().unwrap().theme,
-        tiling: is_tiling(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()),
+impl AppState {
+    fn config(&self) -> launcher_core::Result<GameConfig> {
+        files::read_or_default(&self.config_path)
     }
-}
 
-#[tauri::command]
-fn set_theme(state: State<'_, AppState>, theme: Theme) -> Result<(), String> {
-    let mut settings = state.settings.lock().unwrap();
-    let mut updated = settings.clone();
-    updated.theme = theme;
-    updated
-        .save(&state.settings_path)
-        .map_err(|e| e.to_string())?;
-    *settings = updated;
-    Ok(())
-}
-
-/// Chamado depois do primeiro quadro desenhado. `scripts/measure.sh` lê esta linha.
-#[tauri::command]
-fn ui_ready() {
-    if let (Some(started), Some(_)) = (STARTED.get(), std::env::var_os("TRU_BENCH")) {
-        println!("ui_ready_ms={}", started.elapsed().as_millis());
+    /// Guarda o último erro porque a janela pode não existir quando ele ocorre.
+    fn set_last_error(&self, id: &str, error: Option<String>) {
+        let mut errors = self.last_errors.lock().unwrap();
+        match error {
+            Some(error) => errors.insert(id.to_owned(), error),
+            None => errors.remove(id),
+        };
     }
-}
-
-fn is_tiling(desktop: &str) -> bool {
-    desktop.split(':').any(|name| {
-        ["hyprland", "sway", "i3", "niri", "river"].contains(&name.to_ascii_lowercase().as_str())
-    })
 }
 
 fn main() {
@@ -68,50 +62,69 @@ fn main() {
     }
 
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![bootstrap, set_theme, ui_ready])
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            let _ = window::show(app);
+        }))
+        .invoke_handler(tauri::generate_handler![
+            commands::snapshot,
+            commands::versions,
+            commands::set_theme,
+            commands::set_config,
+            commands::create_instance,
+            commands::update_instance,
+            commands::duplicate_instance,
+            commands::delete_instance,
+            commands::open_instance_folder,
+            commands::apply_config,
+            commands::play,
+            commands::stop,
+            commands::log,
+            commands::login,
+            commands::cancel_login,
+            commands::set_active_account,
+            commands::remove_account,
+            commands::ui_ready,
+        ])
         .setup(|app| {
-            let settings_path = app.path().app_config_dir()?.join("settings.json");
+            let config_dir = app.path().app_config_dir()?;
+            let paths = Paths::new(app.path().app_data_dir()?);
+            let settings_path = config_dir.join("settings.json");
             let settings = Settings::load(&settings_path).unwrap_or_else(|e| {
                 eprintln!("preferências ignoradas: {e}");
                 Settings::default()
             });
-            let theme = settings.theme;
+            let downloader = Downloader::new()?;
+            let accounts = Accounts::new(
+                downloader.client().clone(),
+                option_env!("TRU_CLIENT_ID").map(str::to_owned),
+                Endpoints::default(),
+                config_dir.join("accounts.json"),
+            );
             app.manage(AppState {
+                instances: Instances::new(paths.root.join("instances")),
+                paths,
+                downloader,
+                accounts,
+                games: games::Games::default(),
                 settings_path,
                 settings: Mutex::new(settings),
+                config_path: config_dir.join("game-config.json"),
+                login: Mutex::new(None),
+                last_errors: Mutex::new(HashMap::new()),
             });
-
-            // O tema entra antes do primeiro quadro para a janela não piscar.
-            let background = match theme {
-                Theme::Light => Color(247, 247, 248, 255),
-                Theme::System | Theme::Dark => Color(14, 15, 17, 255),
-            };
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Tru Launcher")
-                .inner_size(1080.0, 700.0)
-                .min_inner_size(480.0, 360.0)
-                .decorations(false)
-                .background_color(background)
-                .initialization_script(format!(
-                    "document.documentElement.dataset.theme = '{}';",
-                    theme.as_str()
-                ))
-                .build()?;
+            window::show(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("falha ao iniciar o Tru Launcher");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_tiling;
-
-    #[test]
-    fn detects_tiling_desktops() {
-        assert!(is_tiling("Hyprland"));
-        assert!(is_tiling("sway:wlroots"));
-        assert!(!is_tiling("GNOME"));
-        assert!(!is_tiling(""));
-    }
+        .build(tauri::generate_context!())
+        .expect("falha ao iniciar o Tru Launcher")
+        .run(|app, event| {
+            // Sem janela durante o jogo, o launcher continua vivo até ele fechar.
+            if let RunEvent::ExitRequested {
+                api, code: None, ..
+            } = event
+                && app.state::<AppState>().games.any_running()
+            {
+                api.prevent_exit();
+            }
+        });
 }

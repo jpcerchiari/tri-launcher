@@ -5,10 +5,10 @@ Uma etapa só conta como pronta quando o critério é verificado.
 | # | Etapa | Pronto quando | Estado |
 |---|---|---|---|
 | 1 | Base: janela, temas, CI | abre em menos de 1 s; RAM perto de 200 MB com a webview | medido em ambiente virtual; falta medir em um PC com GPU |
-| 2 | Contas Microsoft | entrar, trocar, renovar e sair funcionam | |
-| 3 | Java Edition: download, Java correto, abrir, logs | uma versão antiga e a atual abrem | |
-| 4 | Instâncias isoladas | duas versões coexistem sem misturar arquivos | |
-| 5 | Config universal | agachar é aplicado antes e depois da 1.13 | |
+| 2 | Contas Microsoft | entrar, trocar, renovar e sair funcionam | pronto contra servidor simulado; falta o registro do app na Microsoft |
+| 3 | Java Edition: download, Java correto, abrir, logs | uma versão antiga e a atual abrem | pronto: 1.8.9 e 26.4.1 (Wayland) abertas em modo demo |
+| 4 | Instâncias isoladas | duas versões coexistem sem misturar arquivos | pronto |
+| 5 | Config universal | agachar é aplicado antes e depois da 1.13 | pronto: conferido no arquivo dos dois jogos |
 | 6 | Fabric, Quilt, NeoForge e Forge | cada um abre com um mod de teste | |
 | 7 | Modrinth: mods, modpacks, resource packs, shaders | instalar, atualizar e desfazer um modpack funciona | |
 | 8 | Bedrock para Windows via Proton | instala e abre com uma conta que tem o jogo | |
@@ -17,9 +17,18 @@ Uma etapa só conta como pronta quando o critério é verificado.
 
 Fora da primeira versão: importar de outros launchers e backup de mundos.
 
+## Registro na Microsoft
+
+O login precisa de um app registrado no Azure e liberado para a API do Minecraft
+(https://aka.ms/AppRegInfo). O ID do app é público e entra no build pela variável
+`TRU_CLIENT_ID` do repositório (Settings, Secrets and variables, Actions, Variables).
+
 ## Decisões
 
 - **Só Linux por enquanto.** Janela normal, sem paleta nem atalho global.
 - **DMABUF do WebKitGTK desligado.** Em ambiente virtual sem GPU, a RAM caiu de ~350 MB para ~194 MB. Por isso, nada de `backdrop-filter`.
 - **Bedrock pela versão do Windows**, porque a licença "Java & Bedrock" para PC não vale para a versão Android.
 - **Config universal só entra em instâncias novas.** Nas existentes, apenas pelo botão de aplicar, com backup.
+- **Sem SQLite por enquanto.** Um `instance.json` por pasta basta e pode ser lido e copiado à mão.
+- **A janela é destruída durante o jogo**, porque a webview é quase toda a RAM do launcher.
+- **Excluir uma instância usa a lixeira do sistema**, porque a pasta guarda os mundos.

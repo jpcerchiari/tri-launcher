@@ -1,11 +1,16 @@
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import * as m from "motion/react-m";
-import { type ReactNode, useEffect, useState } from "react";
-import { type Theme, bootstrap, saveTheme } from "./api";
+import { type ReactNode, useState } from "react";
+import { type Theme, saveTheme } from "./api";
 import { TitleBar } from "./TitleBar";
 import { bedrockIcon, configIcon, instancesIcon, modsIcon, preferencesIcon } from "./icons";
+import { GameConfigPage } from "./pages/GameConfig";
+import { InstanceDetail } from "./pages/InstanceDetail";
+import { Instances } from "./pages/Instances";
 import { Placeholder } from "./pages/Placeholder";
 import { Preferences } from "./pages/Preferences";
+import { Button } from "./ui";
+import { useLauncher } from "./useLauncher";
 
 const pages = [
   { id: "instances", label: "Instâncias", icon: instancesIcon },
@@ -23,55 +28,59 @@ const initialTheme = () => (document.documentElement.dataset.theme as Theme) ?? 
 export function App() {
   const [page, setPage] = useState<PageId>("instances");
   const [theme, setTheme] = useState<Theme>(initialTheme);
-  const [themeError, setThemeError] = useState<string | null>(null);
-  const [tiling, setTiling] = useState(true);
-
-  useEffect(() => {
-    bootstrap().then((data) => setTiling(data.tiling), console.error);
-  }, []);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const { data, progress, error, dismissError, run } = useLauncher();
+  const openInstance = data?.instances.find(({ id }) => id === openId);
 
   const changeTheme = (next: Theme) => {
     document.documentElement.dataset.theme = next;
     setTheme(next);
-    saveTheme(next).then(
-      () => setThemeError(null),
-      (error) => setThemeError(String(error)),
-    );
+    void run(saveTheme(next));
   };
 
-  const content: Record<PageId, ReactNode> = {
-    instances: (
-      <Placeholder
-        title="Nenhuma instância"
-        text="Aqui vão ficar suas instalações do Java Edition, cada uma com sua versão e seus mods. Ainda em construção."
-      />
-    ),
-    mods: (
-      <Placeholder
-        title="Mods e modpacks"
-        text="Aqui você vai buscar e instalar conteúdo do Modrinth. Ainda em construção."
-      />
-    ),
-    config: (
-      <Placeholder
-        title="Config universal"
-        text="Aqui você vai definir teclas, vídeo e áudio para todas as instâncias novas. Ainda em construção."
-      />
-    ),
-    bedrock: (
-      <Placeholder
-        title="Bedrock"
-        text="Aqui você vai instalar e abrir o Bedrock. Ainda em construção."
-      />
-    ),
-    preferences: <Preferences theme={theme} error={themeError} onTheme={changeTheme} />,
+  const content = (): ReactNode => {
+    if (!data) return null;
+    switch (page) {
+      case "instances":
+        return openInstance ? (
+          <InstanceDetail
+            instance={openInstance}
+            data={data}
+            progress={progress[openInstance.id]}
+            run={run}
+            onOpen={setOpenId}
+          />
+        ) : (
+          <Instances data={data} progress={progress} run={run} onOpen={setOpenId} />
+        );
+      case "mods":
+        return (
+          <Placeholder
+            title="Mods e modpacks"
+            text="Aqui você vai buscar e instalar conteúdo do Modrinth. Ainda em construção."
+          />
+        );
+      case "config":
+        return (
+          <GameConfigPage initial={data.config} totalMemoryMb={data.total_memory_mb} run={run} />
+        );
+      case "bedrock":
+        return (
+          <Placeholder
+            title="Bedrock"
+            text="Aqui você vai instalar e abrir o Bedrock. Ainda em construção."
+          />
+        );
+      case "preferences":
+        return <Preferences data={data} run={run} theme={theme} onTheme={changeTheme} />;
+    }
   };
 
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">
         <div className="flex h-full flex-col">
-          <TitleBar tiling={tiling} />
+          <TitleBar tiling={data?.tiling ?? true} />
           <div className="flex min-h-0 flex-1">
             <nav
               aria-label="Seções"
@@ -81,10 +90,13 @@ export function App() {
                 <button
                   key={id}
                   type="button"
-                  title={label}
+                  title={window.innerWidth < 640 ? label : undefined}
                   aria-label={label}
                   aria-current={page === id ? "page" : undefined}
-                  onClick={() => setPage(id)}
+                  onClick={() => {
+                    setPage(id);
+                    setOpenId(null);
+                  }}
                   className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted transition-colors last:mt-auto hover:bg-hover hover:text-text aria-[current]:bg-hover aria-[current]:text-text"
                 >
                   {icon}
@@ -92,16 +104,25 @@ export function App() {
                 </button>
               ))}
             </nav>
-            <main className="min-w-0 flex-1 overflow-y-auto rounded-tl-xl border-t border-l border-line bg-panel p-6">
+            <main className="relative min-w-0 flex-1 overflow-y-auto rounded-tl-xl border-t border-l border-line bg-panel p-6">
               <m.div
-                key={page}
+                key={`${page} ${openInstance?.id ?? ""}`}
                 className="h-full"
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: "spring", stiffness: 520, damping: 40 }}
               >
-                {content[page]}
+                {content()}
               </m.div>
+              {error && (
+                <div
+                  role="alert"
+                  className="fixed right-4 bottom-4 flex max-w-md items-center gap-3 rounded-lg border border-line bg-bg p-3 text-[13px] shadow-lg"
+                >
+                  <span className="min-w-0 break-words">{error}</span>
+                  <Button onClick={dismissError}>Fechar</Button>
+                </div>
+              )}
             </main>
           </div>
         </div>

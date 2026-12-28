@@ -1,0 +1,339 @@
+//! Instala, abre e acompanha os jogos.
+
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{Mutex, MutexGuard},
+    time::{Duration, Instant},
+};
+
+use launcher_core::{
+    Error, Result,
+    download::{Check, Progress},
+    install::{Installed, Stage, install, manifest},
+    instances::Instance,
+    launch::{Options, Session, launch},
+    logs::LogParser,
+};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncRead, BufReader},
+    sync::oneshot,
+};
+
+use crate::{AppState, window};
+
+const LOG_LINES: usize = 1000;
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Installing,
+    Running,
+}
+
+struct Game {
+    status: Status,
+    stop: Option<oneshot::Sender<()>>,
+}
+
+#[derive(Default)]
+pub struct Games {
+    active: Mutex<HashMap<String, Game>>,
+    logs: Mutex<HashMap<String, VecDeque<String>>>,
+}
+
+#[derive(Clone, Serialize)]
+struct ProgressEvent<'a> {
+    id: &'a str,
+    stage: &'static str,
+    done: u64,
+    total: u64,
+    bytes: u64,
+}
+
+#[derive(Clone, Serialize)]
+struct LogEvent<'a> {
+    id: &'a str,
+    lines: &'a [String],
+}
+
+#[derive(Clone, Serialize)]
+struct GameEvent<'a> {
+    id: &'a str,
+    /// Mensagem quando o jogo não abriu ou fechou com erro.
+    error: Option<String>,
+}
+
+impl Games {
+    fn active(&self) -> MutexGuard<'_, HashMap<String, Game>> {
+        self.active.lock().unwrap()
+    }
+
+    pub fn status(&self) -> HashMap<String, Status> {
+        self.active()
+            .iter()
+            .map(|(id, game)| (id.clone(), game.status))
+            .collect()
+    }
+
+    pub fn is_active(&self, id: &str) -> bool {
+        self.active().contains_key(id)
+    }
+
+    pub fn any_running(&self) -> bool {
+        self.active()
+            .values()
+            .any(|game| game.status == Status::Running)
+    }
+
+    pub fn stop(&self, id: &str) {
+        if let Some(stop) = self.active().get_mut(id).and_then(|game| game.stop.take()) {
+            let _ = stop.send(());
+        }
+    }
+
+    pub fn log(&self, id: &str) -> Vec<String> {
+        let logs = self.logs.lock().unwrap();
+        logs.get(id)
+            .map(|lines| lines.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Reserva a instância; devolve `None` se ela já estiver em uso.
+    fn begin(&self, id: &str) -> Option<oneshot::Receiver<()>> {
+        let mut active = self.active();
+        if active.contains_key(id) {
+            return None;
+        }
+        let (stop, stopped) = oneshot::channel();
+        active.insert(
+            id.to_owned(),
+            Game {
+                status: Status::Installing,
+                stop: Some(stop),
+            },
+        );
+        self.logs.lock().unwrap().remove(id);
+        Some(stopped)
+    }
+}
+
+/// Avisa a interface de que a lista ou o estado dos jogos mudou.
+pub fn changed(app: &AppHandle) {
+    let _ = app.emit("changed", ());
+}
+
+pub fn play(app: &AppHandle, id: String) {
+    run(app, id, |app, id, stop| async move {
+        let state = app.state::<AppState>();
+        let session = session(&state).await?;
+        let mut instance = state.instances.get(&id)?;
+        let installed = prepare(&app, &instance).await?;
+        let config = state.config()?;
+        state
+            .instances
+            .first_run(&mut instance, &installed, &config)?;
+        play_installed(&app, &instance, &installed, &session, stop).await
+    });
+}
+
+pub fn apply_config(app: &AppHandle, id: String) {
+    run(app, id, |app, id, _stop| async move {
+        let state = app.state::<AppState>();
+        let mut instance = state.instances.get(&id)?;
+        let installed = prepare(&app, &instance).await?;
+        let config = state.config()?;
+        state
+            .instances
+            .apply_config(&mut instance, &installed, &config)?;
+        Ok(None)
+    });
+}
+
+/// Executa um trabalho exclusivo da instância. Cancelar durante o preparo
+/// descarta o trabalho; os downloads continuam de onde pararam depois.
+fn run<F, Fut>(app: &AppHandle, id: String, work: F)
+where
+    F: FnOnce(AppHandle, String, oneshot::Receiver<()>) -> Fut + Send + 'static,
+    Fut: Future<Output = Result<Option<String>>> + Send + 'static,
+{
+    let Some(mut stopped) = app.state::<AppState>().games.begin(&id) else {
+        return;
+    };
+    changed(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let (stop_game, game_stopped) = oneshot::channel();
+        let work = work(app.clone(), id.clone(), game_stopped);
+        tokio::pin!(work);
+        let result = tokio::select! {
+            result = &mut work => result,
+            _ = &mut stopped => {
+                if app.state::<AppState>().games.any_running_id(&id) {
+                    let _ = stop_game.send(());
+                    work.await
+                } else {
+                    Ok(None)
+                }
+            }
+        };
+        app.state::<AppState>().games.active().remove(&id);
+        // A janela é destruída durante o jogo e volta quando ele fecha.
+        if app.get_webview_window("main").is_none()
+            && let Err(e) = window::show(&app)
+        {
+            eprintln!("não foi possível reabrir a janela: {e}");
+        }
+        let error = result.unwrap_or_else(|e| Some(e.to_string()));
+        app.state::<AppState>().set_last_error(&id, error.clone());
+        let _ = app.emit("game", GameEvent { id: &id, error });
+        changed(&app);
+    });
+}
+
+impl Games {
+    fn any_running_id(&self, id: &str) -> bool {
+        self.active()
+            .get(id)
+            .is_some_and(|game| game.status == Status::Running)
+    }
+}
+
+async fn session(state: &AppState) -> Result<Session> {
+    // Só em builds de desenvolvimento: abre o modo demo, sem conta.
+    if demo() {
+        return Ok(Session {
+            username: "Demo".into(),
+            uuid: "0".repeat(32),
+            access_token: "demo".into(),
+            xuid: String::new(),
+        });
+    }
+    state.accounts.session().await?.ok_or(Error::SessionExpired)
+}
+
+pub fn demo() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("TRU_DEMO").is_some()
+}
+
+async fn prepare(app: &AppHandle, instance: &Instance) -> Result<Installed> {
+    let state = app.state::<AppState>();
+    let list = manifest(&state.downloader, &state.paths).await?;
+    let entry = list
+        .versions
+        .iter()
+        .find(|version| version.id == instance.version)
+        .ok_or_else(|| Error::UnknownVersion(instance.version.clone()))?;
+    let last = Mutex::new((Instant::now() - Duration::from_secs(1), ""));
+    let report = |stage: Stage, progress: Progress| {
+        let stage = match stage {
+            Stage::Java => "java",
+            Stage::Game => "game",
+            Stage::Assets => "assets",
+        };
+        let mut last = last.lock().unwrap();
+        let finished = progress.done_files == progress.total_files;
+        if last.0.elapsed() < Duration::from_millis(100) && last.1 == stage && !finished {
+            return;
+        }
+        *last = (Instant::now(), stage);
+        let _ = app.emit(
+            "progress",
+            ProgressEvent {
+                id: &instance.id,
+                stage,
+                done: progress.done_files,
+                total: progress.total_files,
+                bytes: progress.done_bytes,
+            },
+        );
+    };
+    install(&state.downloader, &state.paths, entry, Check::Size, &report).await
+}
+
+async fn play_installed(
+    app: &AppHandle,
+    instance: &Instance,
+    installed: &Installed,
+    session: &Session,
+    stop: oneshot::Receiver<()>,
+) -> Result<Option<String>> {
+    let state = app.state::<AppState>();
+    let id = &instance.id;
+    let options = Options {
+        game_dir: state.instances.game_dir(id)?,
+        memory_mb: instance.memory_mb,
+        jvm_args: instance.jvm_args.clone(),
+        demo: demo(),
+    };
+    let mut child = launch(installed, &state.paths, session, &options).await?;
+    state.instances.mark_played(id)?;
+    if let Some(game) = state.games.active().get_mut(id) {
+        game.status = Status::Running;
+    }
+    changed(app);
+    window::hide(app);
+
+    let output = child.stdout.take().map(|s| pump(app, id, session, s));
+    let errors = child.stderr.take().map(|s| pump(app, id, session, s));
+    let mut stopped_by_user = false;
+    let status = tokio::select! {
+        status = child.wait() => status,
+        _ = stop => {
+            stopped_by_user = true;
+            let _ = child.start_kill();
+            child.wait().await
+        }
+    };
+    for task in [output, errors].into_iter().flatten() {
+        // Processos filhos do jogo podem manter a saída aberta.
+        let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
+    }
+    Ok(match status {
+        Ok(status) if status.success() || stopped_by_user => None,
+        Ok(_) => Some("O jogo fechou com erro. O motivo costuma estar no log da instância.".to_owned()),
+        Err(e) => Some(e.to_string()),
+    })
+}
+
+fn pump(
+    app: &AppHandle,
+    id: &str,
+    session: &Session,
+    stream: impl AsyncRead + Send + Unpin + 'static,
+) -> tauri::async_runtime::JoinHandle<()> {
+    let app = app.clone();
+    let id = id.to_owned();
+    let mut parser = LogParser::new(session);
+    tauri::async_runtime::spawn(async move {
+        let mut reader = BufReader::new(stream);
+        let mut raw = Vec::new();
+        while reader
+            .read_until(b'\n', &mut raw)
+            .await
+            .is_ok_and(|n| n > 0)
+        {
+            let lines = parser.push(String::from_utf8_lossy(&raw).trim_end());
+            raw.clear();
+            if lines.is_empty() {
+                continue;
+            }
+            {
+                let state = app.state::<AppState>();
+                let mut logs = state.games.logs.lock().unwrap();
+                let log = logs.entry(id.clone()).or_default();
+                log.extend(lines.iter().cloned());
+                let extra = log.len().saturating_sub(LOG_LINES);
+                log.drain(..extra);
+            }
+            let _ = app.emit(
+                "log",
+                LogEvent {
+                    id: &id,
+                    lines: &lines,
+                },
+            );
+        }
+    })
+}
