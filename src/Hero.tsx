@@ -6,6 +6,7 @@ import type { BiomeName } from "./scene";
 export function Hero(props: {
   biome: BiomeName;
   seed: string;
+  image?: string;
   title: string;
   detail: ReactNode;
   size?: "short" | "tall";
@@ -16,7 +17,7 @@ export function Hero(props: {
     <section
       className={`on-dark relative -mx-8 -mt-8 mb-8 flex flex-col justify-end overflow-hidden px-8 pt-10 pb-7 ${props.size ? height[props.size] : "min-h-84"}`}
     >
-      <Backdrop biome={props.biome} seed={props.seed} tile={22} />
+      <Backdrop biome={props.biome} seed={props.seed} image={props.image} tile={22} />
       <div className="absolute inset-0 bg-linear-to-t from-[#0c0e12] via-[#0c0e12]/40 to-transparent" />
       <HeroText title={props.title} detail={props.detail} />
       {props.children && (

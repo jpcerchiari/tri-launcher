@@ -6,6 +6,7 @@ import {
   type LoaderKind,
   type Progress,
   type Snapshot,
+  backgroundOf,
   createInstance,
   importInstance,
   loaderVersions,
@@ -17,7 +18,7 @@ import { Hero, HeroText, ProgressBar } from "../Hero";
 import { Player } from "../Player";
 import { RecentPlaces } from "../Places";
 import { CrashNotice } from "../Problems";
-import { Scene } from "../Scene";
+import { Picture } from "../Scene";
 import { biomeOf } from "../scene";
 import { playTime } from "../time";
 import { Button, Dialog, TextField, inputClass } from "../ui";
@@ -127,6 +128,7 @@ export function InstanceHero(props: Parameters<typeof InstanceActions>[0]) {
     <Hero
       biome={biomeOf(instance.id)}
       seed={instance.id}
+      image={backgroundOf(instance)}
       title={instance.name}
       detail={<InstanceDetails {...props} />}
     >
@@ -371,7 +373,12 @@ export function Instances(props: {
                     className="group block w-full rounded-lg text-left text-white"
                   >
                     <span className="relative block h-24 overflow-hidden rounded-lg border-2 border-white/15 transition-colors group-hover:border-white/50 group-aria-pressed:border-accent">
-                      <Scene biome={biomeOf(instance.id)} seed={instance.id} tile={11} />
+                      <Picture
+                        biome={biomeOf(instance.id)}
+                        seed={instance.id}
+                        image={backgroundOf(instance, true)}
+                        tile={11}
+                      />
                     </span>
                     <span className="mt-2 block truncate text-[13px] font-semibold text-white/75 transition-colors group-hover:text-white group-aria-pressed:text-white">
                       {instance.name}

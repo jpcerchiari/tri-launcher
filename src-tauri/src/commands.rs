@@ -12,6 +12,7 @@ use launcher_core::{
     loaders::{self, Kind, Loader, LoaderVersion},
     modrinth::{Details, ProjectType, SearchPage, Target},
     places::{self, Join, Place, Players},
+    screenshots::{self, Shot},
     settings::{Settings, Theme},
     skins::Skin,
     version::Manifest,
@@ -429,6 +430,39 @@ pub async fn list_places(state: State<'_, AppState>, id: Option<String>) -> Repl
 #[tauri::command]
 pub async fn ping_server(address: String) -> Reply<Players> {
     places::ping(&address).await.map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn list_shots(state: State<'_, AppState>) -> Reply<Vec<Shot>> {
+    screenshots::list(&state.instances).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn delete_shot(state: State<'_, AppState>, id: String, file: String) -> Reply<()> {
+    screenshots::delete(&state.paths, &state.instances, &id, &file).map_err(text)
+}
+
+/// Abre o print no visualizador de imagens do sistema.
+#[tauri::command]
+pub fn show_shot(state: State<'_, AppState>, id: String, file: String) -> Reply<()> {
+    let path = screenshots::path(&state.instances, &id, &file).map_err(text)?;
+    open(&path.to_string_lossy())
+}
+
+/// Troca o fundo da instância por um print dela; sem arquivo, volta à paisagem.
+#[tauri::command(async)]
+pub fn set_background(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    file: Option<String>,
+) -> Reply<()> {
+    let _reservation = reserve(&app, &id)?;
+    match file {
+        Some(file) => screenshots::set_background(&state.instances, &id, &file),
+        None => screenshots::clear_background(&state.instances, &id),
+    }
+    .map_err(text)
 }
 
 /// Aplica a correção de um dos problemas que derrubaram o jogo.

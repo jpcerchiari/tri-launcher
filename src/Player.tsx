@@ -221,7 +221,7 @@ export function Player({ data, run }: { data: Snapshot; run: Run }) {
         {account && <span className="font-medium text-white/65">Trocar</span>}
       </Button>
       {data.instances.length > 1 && total >= 60 && (
-        <p className="mt-2 text-xs text-white/65 tabular-nums">
+        <p className="mt-2 text-xs font-medium text-white/80 tabular-nums">
           {playTime(total)} de jogo no total
         </p>
       )}

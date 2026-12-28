@@ -16,6 +16,7 @@ use crate::{
     install::Installed,
     loaders::Loader,
     paths::safe_join,
+    screenshots::background,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +37,9 @@ pub struct Instance {
     /// Tempo de jogo, em segundos.
     #[serde(default)]
     pub played: u64,
+    /// Quando um print virou o fundo. Sem isso, usa a paisagem.
+    #[serde(default)]
+    pub background: Option<u64>,
     /// A config universal ainda será aplicada, na primeira abertura.
     #[serde(default)]
     pub new: bool,
@@ -106,6 +110,7 @@ impl Instances {
             jvm_args: config.jvm_args.clone(),
             last_played: None,
             played: 0,
+            background: None,
             new: true,
         };
         self.save(&instance)?;
@@ -141,8 +146,16 @@ impl Instances {
         copy.last_played = None;
         copy.played = 0;
         let source = self.game_dir(id)?;
+        let target = self.dir(&copy.id)?;
+        fs::create_dir_all(&target).at(&target)?;
         if source.exists() {
             copy_dir(&source, &self.game_dir(&copy.id)?)?;
+        }
+        if copy.background.is_some() {
+            for small in [true, false] {
+                let from = background(&self.dir(id)?, small);
+                fs::copy(&from, background(&self.dir(&copy.id)?, small)).at(&from)?;
+            }
         }
         // Gravado por último: uma cópia interrompida não aparece na lista.
         self.save(&copy)?;

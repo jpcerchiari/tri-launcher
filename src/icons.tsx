@@ -29,6 +29,13 @@ export const modsIcon = icon(
     <path d="M2.5 5 8 8.2 13.5 5M8 8.2v6" />
   </>,
 );
+export const galleryIcon = icon(
+  <>
+    <rect x="1.8" y="3" width="12.4" height="10" rx="1.6" />
+    <circle cx="5.4" cy="6.4" r="1.1" />
+    <path d="m2.4 11.6 3.4-2.8 2.4 1.8 2.6-2.8 3 2.8" />
+  </>,
+);
 export const configIcon = icon(
   <>
     <path d="M2 5h6M12 5h2M2 11h2M8 11h6" />

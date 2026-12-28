@@ -46,19 +46,30 @@ export function Scene(props: { biome: BiomeName; seed: string; tile: number }) {
   return <canvas ref={ref} aria-hidden="true" className="absolute inset-0 size-full" />;
 }
 
-/** Paisagem que dá lugar à próxima com uma transição. */
-export function Backdrop(props: { biome: BiomeName; seed: string; tile: number }) {
+/** Paisagem, ou o print escolhido no lugar dela. */
+export function Picture(props: Parameters<typeof Scene>[0] & { image?: string }) {
+  const { image, ...scene } = props;
+  if (!image) return <Scene {...scene} />;
+  return <img src={image} alt="" className="absolute inset-0 size-full object-cover" />;
+}
+
+/** Fundo que dá lugar ao próximo com uma transição. */
+export function Backdrop(props: Parameters<typeof Picture>[0]) {
   return (
     <AnimatePresence initial={false}>
       <m.div
-        key={props.seed}
+        key={props.image ?? props.seed}
         className="absolute inset-0"
         initial={{ opacity: 0, scale: 1.04 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.35, ease: "easeOut" }}
       >
-        <Scene {...props} />
+        <Picture {...props} />
+        {/* Um print claro esconderia os textos; as paisagens já são escuras. */}
+        {props.image && (
+          <div className="absolute inset-0 bg-linear-to-r from-[#07090c]/70 to-[#07090c]/40" />
+        )}
       </m.div>
     </AnimatePresence>
   );

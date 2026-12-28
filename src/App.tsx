@@ -1,13 +1,21 @@
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import * as m from "motion/react-m";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Theme, saveTheme } from "./api";
+import { type Theme, backgroundOf, saveTheme } from "./api";
 import { Backdrop } from "./Scene";
 import { biomeOf, biomes, sections } from "./scene";
 import { TitleBar } from "./TitleBar";
-import { bedrockIcon, configIcon, instancesIcon, modsIcon, preferencesIcon } from "./icons";
+import {
+  bedrockIcon,
+  configIcon,
+  galleryIcon,
+  instancesIcon,
+  modsIcon,
+  preferencesIcon,
+} from "./icons";
 import { BedrockPage } from "./pages/Bedrock";
 import { Explore } from "./pages/Explore";
+import { Gallery } from "./pages/Gallery";
 import { GameConfigPage } from "./pages/GameConfig";
 import { InstanceDetail } from "./pages/InstanceDetail";
 import { Instances, byRecent } from "./pages/Instances";
@@ -18,6 +26,7 @@ import { useLauncher } from "./useLauncher";
 const pages = [
   { id: "instances", label: "Instâncias", short: "Jogar", icon: instancesIcon },
   { id: "mods", label: "Mods e modpacks", short: "Mods", icon: modsIcon },
+  { id: "gallery", label: "Prints", short: "Prints", icon: galleryIcon },
   { id: "config", label: "Config universal", short: "Config", icon: configIcon },
   { id: "bedrock", label: "Bedrock", short: "Bedrock", icon: bedrockIcon },
   { id: "preferences", label: "Ajustes", short: "Ajustes", icon: preferencesIcon },
@@ -40,7 +49,7 @@ export function App() {
   const { data, progress, error, dismissError, run, sound } = useLauncher();
   const openInstance = data?.instances.find(({ id }) => id === openId);
 
-  // Ctrl+1 a Ctrl+5 trocam de seção, Ctrl+F busca mods e Esc volta à lista.
+  // Ctrl+1 a Ctrl+6 trocam de seção, Ctrl+F busca mods e Esc volta à lista.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
@@ -131,6 +140,8 @@ export function App() {
             }}
           />
         );
+      case "gallery":
+        return <Gallery data={data} run={run} />;
       case "config":
         return (
           <GameConfigPage initial={data.config} totalMemoryMb={data.total_memory_mb} run={run} />
@@ -148,7 +159,12 @@ export function App() {
         <div className="relative flex h-full flex-col">
           {home && data && (
             <div className="absolute inset-0 overflow-hidden">
-              <Backdrop biome={biome} seed={selected?.id ?? "tri"} tile={26} />
+              <Backdrop
+                biome={biome}
+                seed={selected?.id ?? "tri"}
+                image={selected && backgroundOf(selected)}
+                tile={26}
+              />
               <div className="absolute inset-0 bg-linear-to-t from-[#07090c] via-[#07090c]/35 via-40% to-transparent" />
               <div className="absolute inset-0 bg-linear-to-r from-[#07090c]/65 to-transparent to-55%" />
               {/* Escurece a paisagem conforme a lista sobe por cima dela. */}
@@ -163,7 +179,7 @@ export function App() {
           <div className="relative flex min-h-0 flex-1">
             <nav
               aria-label="Seções"
-              className="on-dark flex w-19 shrink-0 flex-col gap-1 px-2 pt-2 pb-3"
+              className="on-dark flex w-19 shrink-0 flex-col gap-1 overflow-y-auto px-2 [scrollbar-width:none] pt-2 pb-3"
             >
               {pages.map(({ id, label, short, icon }) => (
                 <button
@@ -176,7 +192,7 @@ export function App() {
                     setPage(id);
                     setOpenId(null);
                   }}
-                  className="relative flex h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium text-white/65 transition-colors last:mt-auto hover:bg-white/10 hover:text-white aria-[current]:text-accent"
+                  className="relative flex h-14 shrink-0 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium text-white/65 transition-colors last:mt-auto hover:bg-white/10 hover:text-white aria-[current]:text-accent"
                 >
                   {page === id && (
                     <m.span

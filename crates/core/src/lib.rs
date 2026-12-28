@@ -20,6 +20,7 @@ pub mod nbt;
 pub mod paths;
 pub mod places;
 pub mod runtime;
+pub mod screenshots;
 pub mod settings;
 pub mod skins;
 pub mod update;

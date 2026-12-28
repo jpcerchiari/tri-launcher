@@ -193,7 +193,7 @@ export function PlaceList({ id, data, run }: { id: string; data: Snapshot; run: 
                   <p className="truncate text-[14px] font-semibold">{name}</p>
                   <p className="truncate text-xs text-muted tabular-nums">
                     {kind === "server"
-                      ? `${count ? `${online(count)} de ${number.format(count.max)}` : online(count)}, ${join.target}`
+                      ? `${count ? `${number.format(count.online)} de ${number.format(count.max)} online` : online(count)}, ${join.target}`
                       : date && `Jogado em ${date}`}
                   </p>
                 </div>

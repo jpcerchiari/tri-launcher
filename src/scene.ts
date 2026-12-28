@@ -134,6 +134,7 @@ export type BiomeName = keyof typeof biomes;
 /** Cenário das seções que não são de uma instância. */
 export const sections = {
   mods: "pantano",
+  gallery: "end",
   config: "deserto",
   bedrock: "cerejeira",
   preferences: "neve",

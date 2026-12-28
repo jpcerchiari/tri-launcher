@@ -52,6 +52,8 @@ pub enum Error {
     NotBedrockContent,
     #[error("o conteúdo do arquivo é grande demais")]
     TooBig,
+    #[error("não foi possível ler a imagem")]
+    BadImage,
     #[error("o servidor não respondeu")]
     ServerOffline,
     #[error("a instância não existe mais")]

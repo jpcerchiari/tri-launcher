@@ -1,5 +1,6 @@
 mod commands;
 mod games;
+mod images;
 mod tray;
 mod updates;
 mod window;
@@ -137,6 +138,10 @@ fn main() {
             commands::share_instance,
             commands::import_instance,
             commands::ping_server,
+            commands::list_shots,
+            commands::delete_shot,
+            commands::show_shot,
+            commands::set_background,
             commands::stop,
             commands::log,
             commands::login,
@@ -149,6 +154,12 @@ fn main() {
             commands::restart,
             commands::open_release,
         ])
+        .register_asynchronous_uri_scheme_protocol("shot", |context, request, responder| {
+            let app = context.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(images::respond(app, request).await);
+            });
+        })
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             let paths = Paths::new(app.path().app_data_dir()?);

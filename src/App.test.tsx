@@ -32,6 +32,7 @@ const instance: api.Instance = {
   jvm_args: [],
   last_played: null,
   played: 0,
+  background: null,
   new: true,
 };
 const hit: api.Hit = {
@@ -77,6 +78,7 @@ beforeEach(() => {
   document.documentElement.dataset.theme = "dark";
   vi.mocked(api.snapshot).mockResolvedValue(snapshot);
   vi.mocked(api.saveTheme).mockResolvedValue();
+  vi.mocked(api.listShots).mockResolvedValue([]);
   vi.mocked(api.listPlaces).mockResolvedValue([]);
   vi.mocked(api.pingServer).mockRejectedValue("fora");
   vi.mocked(api.saveConfig).mockResolvedValue();
@@ -254,7 +256,7 @@ test("navega pelo teclado e só toca sons quando ligados", async () => {
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(await screen.findByRole("button", { name: /^Mundo/ })).toBeTruthy();
 
-  fireEvent.keyDown(document.body, { key: "4", ctrlKey: true });
+  fireEvent.keyDown(document.body, { key: "5", ctrlKey: true });
   fireEvent.click(await screen.findByRole("button", { name: "Jogar" }));
   await screen.findByText("falhou");
   expect(playSound).not.toHaveBeenCalled();
@@ -263,7 +265,7 @@ test("navega pelo teclado e só toca sons quando ligados", async () => {
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, sounds: true });
   render(<App />);
   await screen.findByText("Nenhuma instância");
-  fireEvent.keyDown(document.body, { key: "4", ctrlKey: true });
+  fireEvent.keyDown(document.body, { key: "5", ctrlKey: true });
   fireEvent.click(await screen.findByRole("button", { name: "Jogar" }));
   await vi.waitFor(() => expect(playSound).toHaveBeenCalledWith("error"));
 });
@@ -372,6 +374,20 @@ test("importa e compartilha uma instância", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Salvar arquivo" }));
   expect(await screen.findByText(/Um item não está/)).toBeTruthy();
   expect(api.shareInstance).toHaveBeenCalledWith("mundo", false);
+});
+
+test("mostra os prints e usa um como fundo", async () => {
+  const shots = ["a", "b"].map((name) => ({ instance: "mundo", file: `${name}.png`, taken: 1 }));
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  vi.mocked(api.listShots).mockResolvedValue(shots);
+  vi.mocked(api.setBackground).mockResolvedValue();
+  render(<App />);
+  go("Prints");
+  fireEvent.click((await screen.findAllByRole("button", { name: /Print de Mundo/ }))[0]!);
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "ArrowRight" });
+  go("Usar como fundo");
+  expect(api.setBackground).toHaveBeenCalledWith("mundo", "b.png");
+  expect(await screen.findByRole("button", { name: "É o fundo da instância" })).toBeTruthy();
 });
 
 test("traduz teclas e botões para os nomes do jogo", () => {

@@ -74,6 +74,8 @@ export interface Instance {
   last_played: number | null;
   /** Segundos de jogo. */
   played: number;
+  /** Muda a cada troca do print de fundo. */
+  background: number | null;
   new: boolean;
 }
 
@@ -97,6 +99,23 @@ export interface Players {
   online: number;
   max: number;
   icon: string | null;
+}
+
+export interface Shot {
+  instance: string;
+  file: string;
+  taken: number;
+}
+
+/** Endereço que o Rust atende com a imagem do print. */
+export function shotUrl(size: "thumb" | "full", { instance, file, taken }: Shot) {
+  return `shot://localhost/${size}/${encodeURIComponent(instance)}/${encodeURIComponent(file)}?${taken}`;
+}
+
+/** Print que a pessoa pôs de fundo na instância. */
+export function backgroundOf({ id, background }: Instance, small = false) {
+  if (!background) return undefined;
+  return `shot://localhost/background${small ? "-small" : ""}/${encodeURIComponent(id)}?${background}`;
 }
 
 export interface Skin {
@@ -229,6 +248,14 @@ export const play = (id: string, join: Join | null = null) => invoke<void>("play
 /** Sem instância, os recentes de todas. */
 export const listPlaces = (id: string | null) => invoke<Place[]>("list_places", { id });
 export const pingServer = (address: string) => invoke<Players>("ping_server", { address });
+export const listShots = () => invoke<Shot[]>("list_shots");
+export const deleteShot = ({ instance, file }: Shot) =>
+  invoke<void>("delete_shot", { id: instance, file });
+export const showShot = ({ instance, file }: Shot) =>
+  invoke<void>("show_shot", { id: instance, file });
+/** Sem arquivo, volta à paisagem. */
+export const setBackground = (id: string, file: string | null) =>
+  invoke<void>("set_background", { id, file });
 export const fixProblem = (id: string, fix: Fix) => invoke<void>("fix_problem", { id, fix });
 export const stop = (id: string) => invoke<void>("stop", { id });
 export const readLog = (id: string) => invoke<string[]>("log", { id });

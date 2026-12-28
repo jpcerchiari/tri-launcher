@@ -9,6 +9,7 @@ import {
   duplicateInstance,
   openInstanceFolder,
   readLog,
+  setBackground,
   shareInstance,
   updateInstance,
 } from "../api";
@@ -263,6 +264,11 @@ export function InstanceDetail(props: {
               <Button disabled={busy} onClick={() => setConfirming("config")}>
                 Aplicar config universal
               </Button>
+              {instance.background && (
+                <Button disabled={busy} onClick={() => void run(setBackground(instance.id, null))}>
+                  Voltar à paisagem original
+                </Button>
+              )}
               <Button variant="danger" disabled={busy} onClick={() => setConfirming("delete")}>
                 Excluir
               </Button>

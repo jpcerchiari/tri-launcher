@@ -15,7 +15,7 @@ const themes: { value: Theme; label: string; hint: string }[] = [
 ];
 
 const shortcuts: [keys: string[], label: string][] = [
-  [["Ctrl", "1 a 5"], "Trocar de seção"],
+  [["Ctrl", "1 a 6"], "Trocar de seção"],
   [["Ctrl", "F"], "Buscar mods e modpacks"],
   [["Esc"], "Voltar à lista de instâncias"],
 ];
