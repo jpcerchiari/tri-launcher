@@ -9,6 +9,7 @@ import {
   duplicateInstance,
   openInstanceFolder,
   readLog,
+  shareInstance,
   updateInstance,
 } from "../api";
 import { PlaceList } from "../Places";
@@ -105,6 +106,82 @@ function Settings(props: { instance: Instance; totalMemoryMb: number; busy: bool
   );
 }
 
+/** Gera o arquivo que um amigo abre para ter a mesma instância. */
+function ShareDialog(props: { instance: Instance; onClose: () => void }) {
+  const { instance, onClose } = props;
+  const [configs, setConfigs] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [done, setDone] = useState<Awaited<ReturnType<typeof shareInstance>>>(null);
+
+  const share = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      setDone(await shareInstance(instance.id, configs));
+    } catch (e) {
+      setFailure(String(e));
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Dialog
+      title={done ? "Pronto para enviar" : `Compartilhar “${instance.name}”`}
+      onClose={onClose}
+    >
+      {done ? (
+        <p role="status" className="mb-5 text-sm text-muted">
+          Mande o arquivo para o seu amigo. No Tri Launcher, ele entra em Nova instância e depois em
+          Importar arquivo; outros launchers que abrem .mrpack também servem.
+          {done.copied > 0 &&
+            ` ${done.copied === 1 ? "Um item não está" : `${done.copied} itens não estão`} no Modrinth e foram copiados para dentro dele.`}
+        </p>
+      ) : (
+        <>
+          <p className="mb-4 text-sm text-muted">
+            Salva um arquivo com a versão, os mods, os resource packs e os shaders. Seus mundos,
+            servidores e prints não vão junto.
+          </p>
+          <label className="mb-5 flex items-start gap-2 text-[13px]">
+            <input
+              type="checkbox"
+              className="mt-0.5 accent-accent"
+              checked={configs}
+              onChange={(e) => setConfigs(e.target.checked)}
+            />
+            <span>
+              Incluir as configurações do jogo e dos mods
+              <span className="block text-xs text-muted">
+                Desmarque se algum mod guarda senhas ou chaves nas configurações.
+              </span>
+            </span>
+          </label>
+        </>
+      )}
+      {failure && (
+        <p role="alert" className="mb-4 text-[13px] text-danger">
+          Não deu certo: {failure}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        {done ? (
+          <Button variant="primary" onClick={onClose}>
+            Fechar
+          </Button>
+        ) : (
+          <>
+            <Button onClick={onClose}>Cancelar</Button>
+            <Button variant="primary" disabled={busy} onClick={() => void share()}>
+              {busy ? "Salvando…" : "Salvar arquivo"}
+            </Button>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
 const tabs = [
   { value: "content", label: "Conteúdo" },
   { value: "places", label: "Mundos" },
@@ -121,7 +198,7 @@ export function InstanceDetail(props: {
   onExplore: () => void;
 }) {
   const { instance, data, run } = props;
-  const [confirming, setConfirming] = useState<"delete" | "config" | null>(null);
+  const [confirming, setConfirming] = useState<"delete" | "config" | "share" | null>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]["value"]>("content");
   const [copying, setCopying] = useState(false);
   const busy = instance.id in data.status || copying;
@@ -168,6 +245,9 @@ export function InstanceDetail(props: {
               run={run}
             />
             <div className="mt-8 flex border-t border-line pt-6 flex-wrap gap-2">
+              <Button disabled={busy} onClick={() => setConfirming("share")}>
+                Compartilhar
+              </Button>
               <Button onClick={() => void run(openInstanceFolder(instance.id))}>Abrir pasta</Button>
               <Button
                 disabled={busy}
@@ -192,6 +272,9 @@ export function InstanceDetail(props: {
         {tab === "log" && <Log id={instance.id} />}
       </div>
 
+      {confirming === "share" && (
+        <ShareDialog instance={instance} onClose={() => setConfirming(null)} />
+      )}
       {confirming === "delete" && (
         <Dialog title={`Excluir “${instance.name}”?`} onClose={() => setConfirming(null)}>
           <p className="mb-5 text-sm text-muted">

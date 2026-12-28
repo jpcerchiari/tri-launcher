@@ -134,6 +134,8 @@ fn main() {
             commands::play,
             commands::fix_problem,
             commands::list_places,
+            commands::share_instance,
+            commands::import_instance,
             commands::ping_server,
             commands::stop,
             commands::log,

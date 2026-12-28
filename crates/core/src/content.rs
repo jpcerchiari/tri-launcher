@@ -27,6 +27,10 @@ use crate::{
     paths::{Paths, safe_join},
 };
 
+mod share;
+
+pub use share::Shared;
+
 const HISTORY_LIMIT: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -247,18 +251,19 @@ impl Content {
             pack: Some(loaded.pack),
             items: loaded.items,
         };
-        self.commit(
-            instance.clone(),
-            State::default(),
-            state,
-            Some(loaded.archive),
-        )
-        .await?;
+        self.fill(&instance, state, loaded.archive).await?;
+        Ok(instance)
+    }
+
+    /// Põe o primeiro conteúdo em uma instância recém-criada.
+    async fn fill(&self, instance: &Instance, state: State, archive: PathBuf) -> Result<()> {
+        self.commit(instance.clone(), State::default(), state, Some(archive))
+            .await?;
         // A criação não é uma mudança que se desfaz: exclui-se a instância.
         for entry in self.history(&instance.id)? {
             fs::remove_dir_all(&entry).at(&entry)?;
         }
-        Ok(instance)
+        Ok(())
     }
 
     async fn load_pack(
@@ -270,7 +275,27 @@ impl Content {
         let job = self.job(&version)?;
         let archive = job.path.clone();
         self.downloader.all(&[job], Check::Size, report).await?;
-        let index: PackIndex = read_index(&archive)?;
+        let (_, target, items) = self.fetch(&archive, report).await?;
+        Ok(LoadedPack {
+            archive,
+            pack: Pack {
+                project: version.project_id,
+                version: version.id,
+                version_number: version.version_number,
+                title,
+            },
+            target,
+            items,
+        })
+    }
+
+    /// Lê um `.mrpack` e baixa os arquivos dele. Devolve também o nome.
+    async fn fetch(
+        &self,
+        archive: &Path,
+        report: Report<'_>,
+    ) -> Result<(String, Target, Vec<Item>)> {
+        let index: PackIndex = read_index(archive)?;
         let target = index.target()?;
         let mut jobs = Vec::new();
         let mut items = Vec::new();
@@ -305,17 +330,7 @@ impl Content {
             });
         }
         self.downloader.all(&jobs, Check::Size, report).await?;
-        Ok(LoadedPack {
-            archive,
-            pack: Pack {
-                project: version.project_id,
-                version: version.id,
-                version_number: version.version_number,
-                title,
-            },
-            target,
-            items,
-        })
+        Ok((index.name, target, items))
     }
 
     fn stored(&self, sha1: &str) -> Result<PathBuf> {

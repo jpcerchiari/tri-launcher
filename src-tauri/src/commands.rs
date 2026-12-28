@@ -4,7 +4,7 @@ use launcher_core::{
     accounts::AccountList,
     bedrock::{self, Bedrock, Imported},
     config::GameConfig,
-    content::State as ContentState,
+    content::{Shared, State as ContentState},
     crash::{Fix, Problem},
     files,
     install::manifest,
@@ -330,6 +330,59 @@ pub async fn install_pack(
         .map_err(text)?;
     games::changed(&app);
     Ok(instance.id)
+}
+
+/// Salva a instância em um arquivo para um amigo. `None` se for cancelado.
+#[tauri::command]
+pub async fn share_instance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    configs: bool,
+) -> Reply<Option<Shared>> {
+    let instance = state.instances.get(&id).map_err(text)?;
+    let dialog = app
+        .dialog()
+        .file()
+        .set_file_name(format!("{}.mrpack", instance.name.replace('/', "-")))
+        .add_filter("Modpack", &["mrpack"]);
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file());
+    let Some(path) = picked.await.map_err(text)? else {
+        return Ok(None);
+    };
+    let mut path = path.into_path().map_err(text)?;
+    if path
+        .extension()
+        .is_none_or(|extension| extension != "mrpack")
+    {
+        path.as_mut_os_string().push(".mrpack");
+    }
+    let _reservation = reserve(&app, &id)?;
+    let shared = state.content.export(&id, path, configs).await;
+    shared.map(Some).map_err(text)
+}
+
+/// Identificador do progresso de uma importação; nunca é uma instância.
+const IMPORT: &str = "@import";
+
+/// Cria uma instância com um arquivo que a pessoa escolhe.
+#[tauri::command]
+pub async fn import_instance(app: AppHandle, state: State<'_, AppState>) -> Reply<Option<String>> {
+    let dialog = app.dialog().file().add_filter("Modpack", &["mrpack"]);
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file());
+    let Some(path) = picked.await.map_err(text)? else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(text)?;
+    let config = state.config().map_err(text)?;
+    let send = games::reporter(&app, IMPORT);
+    let instance = state
+        .content
+        .import(path, &config, &|p| send("content", p))
+        .await
+        .map_err(text)?;
+    games::changed(&app);
+    Ok(Some(instance.id))
 }
 
 #[tauri::command(async)]

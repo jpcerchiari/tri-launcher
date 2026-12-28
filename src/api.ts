@@ -211,6 +211,10 @@ export const removeContent = (id: string, path: string) =>
   invoke<void>("remove_content", { id, path });
 export const updateContent = (id: string) => invoke<number>("update_content", { id });
 export const undoContent = (id: string) => invoke<void>("undo_content", { id });
+/** O que foi para o arquivo; `null` se a pessoa cancelar. */
+export const shareInstance = (id: string, configs: boolean) =>
+  invoke<{ linked: number; copied: number } | null>("share_instance", { id, configs });
+export const importInstance = () => invoke<string | null>("import_instance");
 export const installPack = (project: string, title: string) =>
   invoke<string>("install_pack", { project, title });
 export const updateInstance = (

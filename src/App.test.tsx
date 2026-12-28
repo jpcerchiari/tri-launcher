@@ -354,6 +354,26 @@ test("mostra servidores com jogadores e entra direto pela instância certa", asy
   expect(api.play).toHaveBeenCalledWith("mundo", join);
 });
 
+test("importa e compartilha uma instância", async () => {
+  vi.mocked(api.versions).mockResolvedValue({ versions: [] });
+  vi.mocked(api.importInstance).mockResolvedValue("mundo");
+  vi.mocked(api.shareInstance).mockResolvedValue({ linked: 3, copied: 1 });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nova instância" }));
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  fireEvent.click(screen.getByRole("button", { name: "Importar arquivo" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  cleanup();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Ajustes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Salvar arquivo" }));
+  expect(await screen.findByText(/Um item não está/)).toBeTruthy();
+  expect(api.shareInstance).toHaveBeenCalledWith("mundo", false);
+});
+
 test("traduz teclas e botões para os nomes do jogo", () => {
   expect(keyFromCode("ControlLeft")).toBe("key.keyboard.left.control");
   expect(keyFromCode("Digit1")).toBe("key.keyboard.1");

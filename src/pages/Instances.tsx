@@ -7,6 +7,7 @@ import {
   type Progress,
   type Snapshot,
   createInstance,
+  importInstance,
   loaderVersions,
   play,
   stop,
@@ -144,14 +145,20 @@ function when(seconds: number | null) {
   return `jogada em ${date.toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}`;
 }
 
-function CreateDialog(props: { onClose: () => void; onCreated: (id: string) => void }) {
+function CreateDialog(props: {
+  /** Progresso de uma importação. */
+  progress?: Progress;
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
+  const { progress } = props;
   const [all, setAll] = useState<GameVersion[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState(false);
   const [name, setName] = useState("");
   const [version, setVersion] = useState("");
   const [kind, setKind] = useState<LoaderKind | "">("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"create" | "import" | null>(null);
 
   useEffect(() => {
     versions().then(
@@ -174,24 +181,31 @@ function CreateDialog(props: { onClose: () => void; onCreated: (id: string) => v
     return createInstance(name.trim() || selected, selected, loader);
   };
 
+  const start = (action: "create" | "import") => {
+    setBusy(action);
+    setFailure(null);
+    (action === "create" ? create() : importInstance()).then(
+      (id) => {
+        setBusy(null);
+        // Sem ID, a pessoa desistiu de escolher o arquivo.
+        if (!id) return;
+        props.onClose();
+        props.onCreated(id);
+      },
+      (e) => {
+        setFailure(String(e));
+        setBusy(null);
+      },
+    );
+  };
+
   return (
     <Dialog title="Nova instância" biome="floresta" onClose={props.onClose}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          setBusy(true);
-          setFailure(null);
-          create().then(
-            (id) => {
-              props.onClose();
-              props.onCreated(id);
-            },
-            (e) => {
-              setFailure(String(e));
-              setBusy(false);
-            },
-          );
+          start("create");
         }}
       >
         <TextField
@@ -249,10 +263,22 @@ function CreateDialog(props: { onClose: () => void; onCreated: (id: string) => v
             Não deu certo: {failure}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            className="mr-auto tabular-nums"
+            title="Abre um arquivo .mrpack, como o que um amigo compartilhou"
+            disabled={busy !== null}
+            onClick={() => start("import")}
+          >
+            {busy !== "import"
+              ? "Importar arquivo"
+              : progress && progress.done < progress.total
+                ? `${progress.done} de ${progress.total}`
+                : "Importando…"}
+          </Button>
           <Button onClick={props.onClose}>Cancelar</Button>
-          <Button variant="primary" type="submit" disabled={!selected || busy}>
-            {busy ? "Criando…" : "Criar"}
+          <Button variant="primary" type="submit" disabled={!selected || busy !== null}>
+            {busy === "create" ? "Criando…" : "Criar"}
           </Button>
         </div>
       </form>
@@ -390,7 +416,13 @@ export function Instances(props: {
           </div>
         )}
       </div>
-      {creating && <CreateDialog onClose={() => setCreating(false)} onCreated={props.onSelect} />}
+      {creating && (
+        <CreateDialog
+          progress={props.progress["@import"]}
+          onClose={() => setCreating(false)}
+          onCreated={props.onSelect}
+        />
+      )}
     </>
   );
 }

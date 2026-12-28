@@ -77,11 +77,6 @@ pub struct Details {
     pub icon_url: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct FileVersion {
-    project_id: String,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub struct ProjectVersion {
     pub id: String,
@@ -199,12 +194,13 @@ impl Modrinth {
         .await
     }
 
-    /// Projetos dos arquivos, pelo SHA-1. Os que não estão no Modrinth faltam.
-    pub async fn details(&self, hashes: &[String]) -> Result<HashMap<String, Details>> {
+    /// Versões donas dos arquivos, pelo SHA-1. As que não estão no Modrinth
+    /// faltam.
+    pub async fn versions_of(&self, hashes: &[String]) -> Result<HashMap<String, ProjectVersion>> {
         if hashes.is_empty() {
             return Ok(HashMap::new());
         }
-        let files: HashMap<String, FileVersion> = self
+        let found = self
             .downloader
             .client()
             .post(format!("{API}/version_files"))
@@ -214,6 +210,12 @@ impl Modrinth {
             .error_for_status()?
             .json()
             .await?;
+        Ok(found)
+    }
+
+    /// Projetos dos arquivos, pelo SHA-1. Os que não estão no Modrinth faltam.
+    pub async fn details(&self, hashes: &[String]) -> Result<HashMap<String, Details>> {
+        let files = self.versions_of(hashes).await?;
         let ids: Vec<&str> = files
             .values()
             .map(|file| file.project_id.as_str())
@@ -365,23 +367,33 @@ impl PackFile {
 
     /// Só os sites que o formato permite; o hash ainda é conferido depois.
     pub fn url(&self) -> Result<&str> {
-        const HOSTS: [&str; 4] = [
-            "cdn.modrinth.com",
-            "github.com",
-            "raw.githubusercontent.com",
-            "gitlab.com",
-        ];
         self.downloads
             .iter()
-            .find(|url| {
-                reqwest::Url::parse(url).is_ok_and(|url| {
-                    url.scheme() == "https" && url.host_str().is_some_and(|h| HOSTS.contains(&h))
-                })
-            })
+            .find(|url| allowed_url(url))
             .map(String::as_str)
             .ok_or_else(|| Error::ForbiddenSource(self.path.clone()))
     }
 }
+
+pub(crate) fn allowed_url(url: &str) -> bool {
+    const HOSTS: [&str; 4] = [
+        "cdn.modrinth.com",
+        "github.com",
+        "raw.githubusercontent.com",
+        "gitlab.com",
+    ];
+    reqwest::Url::parse(url).is_ok_and(|url| {
+        url.scheme() == "https" && url.host_str().is_some_and(|host| HOSTS.contains(&host))
+    })
+}
+
+/// Nome de cada loader no índice.
+pub(crate) const PACK_LOADERS: [(&str, LoaderKind); 4] = [
+    ("fabric-loader", LoaderKind::Fabric),
+    ("quilt-loader", LoaderKind::Quilt),
+    ("neoforge", LoaderKind::NeoForge),
+    ("forge", LoaderKind::Forge),
+];
 
 impl PackIndex {
     pub fn target(&self) -> Result<Target> {
@@ -390,14 +402,7 @@ impl PackIndex {
             .get("minecraft")
             .cloned()
             .ok_or_else(|| Error::UnknownVersion(self.name.clone()))?;
-        let loader = [
-            ("fabric-loader", LoaderKind::Fabric),
-            ("quilt-loader", LoaderKind::Quilt),
-            ("neoforge", LoaderKind::NeoForge),
-            ("forge", LoaderKind::Forge),
-        ]
-        .into_iter()
-        .find_map(|(name, kind)| {
+        let loader = PACK_LOADERS.into_iter().find_map(|(name, kind)| {
             Some(Loader {
                 kind,
                 version: self.dependencies.get(name)?.clone(),
