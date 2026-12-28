@@ -68,6 +68,7 @@ computador; a versão web não oferece o socket local.
 - **O painel sobre o jogo é uma janela do launcher, não um mod.** Um atalho do compositor executa `tri-launcher --overlay`, e o launcher aberto mostra ou esconde o painel. Ele usa o protocolo layer-shell do Wayland, que existe no Hyprland, no Sway e no KDE, mas não no GNOME. A `libgtk-layer-shell` é carregada em tempo de execução: sem ela, o launcher funciona e o painel não aparece nas preferências. O painel é destruído ao fechar, para devolver a memória ao jogo.
 - **Com o jogo aberto, mods esperam em `pending.json`.** O download termina na hora, mas os arquivos só mudam depois que o jogo fecha, porque ele mantém os `.jar` abertos. Se o jogo não abrir com a mudança, ela é desfeita como qualquer outra. O shader é escolhido em `iris.properties`, que o Iris relê ao recarregar.
 - **O jogo é encerrado com SIGTERM.** O Minecraft salva o mundo antes de sair; SIGKILL só depois de 45 segundos.
+- **Mods não entram ao vivo.** Um mod próprio conseguiu acrescentar 17 de 23 mods populares sem fechar o jogo, mas pelo menos um deles não funcionou e não avisou. O tempo ficou perto do de reiniciar. O experimento está em `experiments/live-mods`.
 - **Itens de um modpack são fixos.** Eles só mudam com o próprio modpack, inclusive nas correções sugeridas depois de um erro.
 
 ## Teste sem conta

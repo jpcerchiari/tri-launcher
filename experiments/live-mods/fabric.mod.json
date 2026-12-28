@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"tri-live","version":"0.0.1","name":"Tri Live","environment":"client","entrypoints":{"client":["tri.live.Game"]},"depends":{"fabricloader":">=0.16"}}
