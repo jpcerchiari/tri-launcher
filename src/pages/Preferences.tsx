@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { type Snapshot, type Theme, checkUpdate, openRelease, restart, saveSounds } from "../api";
+import {
+  type Snapshot,
+  type Theme,
+  checkUpdate,
+  openRelease,
+  restart,
+  saveDiscord,
+  saveSounds,
+} from "../api";
 import { Hero } from "../Hero";
 import { Scene } from "../Scene";
 import { sections } from "../scene";
@@ -106,6 +114,29 @@ function Version({ data, run }: { data: Snapshot; run: Run }) {
   );
 }
 
+function Switch(props: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center justify-between gap-4 p-4">
+      <span>
+        <span className="block text-[14px] font-bold">{props.label}</span>
+        <span className="block text-[13px] text-muted">{props.hint}</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={props.checked}
+        onChange={(e) => props.onChange(e.target.checked)}
+        className="switch"
+      />
+    </label>
+  );
+}
+
 export function Preferences(props: {
   data: Snapshot;
   run: Run;
@@ -143,25 +174,26 @@ export function Preferences(props: {
         <Version data={props.data} run={props.run} />
         <div className="grid items-start gap-x-4 gap-y-9 md:grid-cols-2">
           <section>
-            <h2 className="mb-3 text-[17px]">Sons</h2>
-            <label className="flex items-center justify-between gap-4 rounded-xl border border-line bg-card p-4">
-              <span>
-                <span className="block text-[14px] font-bold">Notificações sonoras</span>
-                <span className="block text-[13px] text-muted">
-                  Conclusão de instalações e erros
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
+            <h2 className="mb-3 text-[17px]">Geral</h2>
+            <div className="divide-y divide-line rounded-xl border border-line bg-card">
+              <Switch
+                label="Notificações sonoras"
+                hint="Conclusão de instalações e erros"
                 checked={props.data.sounds}
-                onChange={(e) => {
-                  if (e.target.checked) playSound("done");
-                  void props.run(saveSounds(e.target.checked));
+                onChange={(on) => {
+                  if (on) playSound("done");
+                  void props.run(saveSounds(on));
                 }}
-                className="switch"
               />
-            </label>
+              {props.data.discord !== null && (
+                <Switch
+                  label="Atividade no Discord"
+                  hint="Exibe no perfil a instância em execução"
+                  checked={props.data.discord}
+                  onChange={(on) => void props.run(saveDiscord(on))}
+                />
+              )}
+            </div>
           </section>
           <section>
             <h2 className="mb-3 text-[17px]">Atalhos</h2>

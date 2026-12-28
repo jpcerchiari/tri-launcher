@@ -30,6 +30,8 @@ impl Theme {
 pub struct Settings {
     pub theme: Theme,
     pub sounds: bool,
+    /// Não mostra o jogo aberto no Discord.
+    pub hide_activity: bool,
     pub bedrock: Bedrock,
 }
 

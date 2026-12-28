@@ -52,6 +52,8 @@ pub struct Snapshot {
     accounts: AccountList,
     config: GameConfig,
     sounds: bool,
+    /// Se mostra o jogo no Discord; `None` em builds sem o aplicativo de lá.
+    discord: Option<bool>,
     bedrock: Bedrock,
     /// O que falta para abrir o Bedrock.
     bedrock_missing: Option<&'static str>,
@@ -72,6 +74,7 @@ pub fn snapshot(state: State<'_, AppState>, updates: State<'_, Updates>) -> Repl
     let settings = state.settings.lock().unwrap().clone();
     Ok(Snapshot {
         sounds: settings.sounds,
+        discord: games::discord_app().map(|_| !settings.hide_activity),
         bedrock_missing: settings.bedrock.missing(&state.managed),
         bedrock: settings.bedrock,
         protons: bedrock::protons(),
@@ -126,6 +129,13 @@ pub fn set_theme(state: State<'_, AppState>, theme: Theme) -> Reply<()> {
 #[tauri::command]
 pub fn set_sounds(app: AppHandle, state: State<'_, AppState>, sounds: bool) -> Reply<()> {
     change_settings(&state, |settings| settings.sounds = sounds)?;
+    games::changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_discord(app: AppHandle, state: State<'_, AppState>, shown: bool) -> Reply<()> {
+    change_settings(&state, |settings| settings.hide_activity = !shown)?;
     games::changed(&app);
     Ok(())
 }

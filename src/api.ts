@@ -160,6 +160,8 @@ export interface Snapshot {
   accounts: { accounts: Account[]; active: string | null };
   config: GameConfig;
   sounds: boolean;
+  /** `null` em builds sem o aplicativo do Discord. */
+  discord: boolean | null;
   bedrock: Bedrock;
   bedrock_missing: string | null;
   protons: string[];
@@ -205,6 +207,7 @@ export interface GameVersion {
 export const snapshot = () => invoke<Snapshot>("snapshot");
 export const versions = () => invoke<{ versions: GameVersion[] }>("versions");
 export const saveTheme = (theme: Theme) => invoke<void>("set_theme", { theme });
+export const saveDiscord = (shown: boolean) => invoke<void>("set_discord", { shown });
 export const saveSounds = (sounds: boolean) => invoke<void>("set_sounds", { sounds });
 export const saveBedrock = (bedrock: Bedrock) => invoke<void>("set_bedrock", { bedrock });
 export const playBedrock = () => invoke<void>("play_bedrock");

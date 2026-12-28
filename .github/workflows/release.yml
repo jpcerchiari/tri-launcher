@@ -41,6 +41,7 @@ jobs:
       - name: Build
         env:
           TRI_CLIENT_ID: ${{ vars.TRI_CLIENT_ID }}
+          TRI_DISCORD_ID: ${{ vars.TRI_DISCORD_ID }}
           TRI_UPDATES: https://api.github.com/repos/${{ github.repository }}/releases/latest
         run: |
           npm ci

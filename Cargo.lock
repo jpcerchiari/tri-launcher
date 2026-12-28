@@ -2274,7 +2274,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -4829,7 +4829,7 @@ dependencies = [
 
 [[package]]
 name = "tri-launcher"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ksni",
  "launcher-core",

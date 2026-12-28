@@ -9,11 +9,17 @@ Uma etapa só conta como pronta quando o critério é verificado.
 | 3 | Java Edition: download, Java correto, abrir, logs | uma versão antiga e a atual abrem | pronto: 1.8.9 e 26.4.1 (Wayland) abertas em modo demo |
 | 4 | Instâncias isoladas | duas versões coexistem sem misturar arquivos | pronto |
 | 5 | Config universal | agachar é aplicado antes e depois da 1.13 | pronto: conferido no arquivo dos dois jogos |
-| 6 | Fabric, Quilt, NeoForge e Forge | cada um abre com um mod de teste | pronto: Fabric e NeoForge 26.4.1, Quilt 1.21.1, Forge 1.8.9 e 1.20.1 |
+| 6 | Fabric, Quilt, NeoForge e Forge | cada um abre com um mod de teste | pronto: Fabric e NeoForge 26.4.1, NeoForge 1.21.1, Quilt 1.21.1, Forge 1.8.9, 1.12.2 e 1.20.1 |
 | 7 | Modrinth: mods, modpacks, resource packs, shaders | instalar, atualizar e desfazer um modpack funciona | pronto: Fabulously Optimized 14.1.1 para 15.0.0 e de volta |
 | 8 | Bedrock para Windows via Proton | instala e abre com uma conta que tem o jogo | escrito e testado com um motor falso; falta testar o motor real, com conta e GPU |
 | 9 | Acabamento: movimento, teclado, sons, bandeja | tudo navegável por teclado; RAM e abertura medidas de novo | pronto: ~206 MB ao abrir (com 6 instâncias), até ~250 MB navegando pelos mods, e ~0,75 s no ambiente de teste, sem GPU; falta medir em um PC real |
 | 10 | CurseForge | um modpack com mod bloqueado orienta e conclui | falta a chave da API |
+| 11 | Diagnóstico de falhas | erros reais de cada loader viram correções de um clique | pronto: falhas provocadas nos quatro loaders |
+| 12 | Mundos, servidores e tempo de jogo na tela inicial | um clique entra no mundo ou no servidor | pronto; falta um servidor real com registro SRV |
+| 13 | Exportar e importar instâncias (.mrpack) | a instância importada é igual à exportada | pronto: Fabulously Optimized |
+| 14 | Capturas de tela e fundo da instância | galeria, visualização e fundo com capturas reais | pronto |
+| 15 | Skins | salvar, importar e aplicar na conta | pronto contra servidor simulado; falta a aprovação da Microsoft |
+| 16 | Atividade no Discord | aparece ao abrir o jogo e some ao fechar | pronto contra um Discord simulado; falta o registro do aplicativo |
 
 Fora da primeira versão: importar de outros launchers e backup de mundos.
 
@@ -22,6 +28,13 @@ Fora da primeira versão: importar de outros launchers e backup de mundos.
 O login precisa de um app registrado no Azure e liberado para a API do Minecraft
 (https://aka.ms/AppRegInfo). O ID do app é público e entra no build pela variável
 `TRI_CLIENT_ID` do repositório (Settings, Secrets and variables, Actions, Variables).
+
+## Registro no Discord
+
+A atividade usa um aplicativo criado em https://discord.com/developers/applications. O nome dele é
+o que aparece no perfil. O Application ID é público e entra no build pela variável `TRI_DISCORD_ID`
+do repositório. Sem ela, a opção não aparece. A atividade depende do aplicativo do Discord para
+computador; a versão web não oferece o socket local.
 
 ## Decisões
 
@@ -41,6 +54,8 @@ O login precisa de um app registrado no Azure e liberado para a API do Minecraft
 - **Paisagens e boneco são desenhados em canvas 2D**, sem WebGL nem arquivos da Mojang. O boneco só gera quadros enquanto algo se move.
 - **Skin e capa vêm do perfil público** (`sessionserver.mojang.com`) e ficam guardadas em `skins/` para abrir na hora e sem internet.
 - **O launcher se atualiza pelo release mais novo do GitHub.** Confere o SHA-256 que o GitHub informa, roda `--version` no executável novo para saber se ele abre neste sistema e só então troca o arquivo. Não há assinatura própria: quem controlar a conta do GitHub controla as atualizações. Só builds oficiais recebem o endereço (`TRI_UPDATES`), então um build local nunca é trocado.
+- **Textos da interface são curtos e impessoais.** Dizem o que é ou o que aconteceu, sem conversar com a pessoa. Erros do Rust viram frases em `commands::text`.
+- **A identidade de uma skin vem dos pixels**, porque o servidor recodifica o PNG enviado.
 
 ## Teste sem conta
 

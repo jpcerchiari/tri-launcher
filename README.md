@@ -1,7 +1,7 @@
 # Tri Launcher
 
 Launcher de Minecraft Java e Bedrock para Linux, feito com Tauri 2, Rust e React.
-Em construção: veja [docs/plano.md](docs/plano.md).
+Em desenvolvimento: consulte [docs/plano.md](docs/plano.md).
 
 ## In English
 
@@ -13,7 +13,8 @@ installs mods and modpacks from Modrinth.
   flow. The app never sees the password, and tokens are stored only in the system keyring.
 - **Ownership:** release builds only start Java Edition with an account that has the game.
 - **Game files:** downloaded from Mojang's official servers, never redistributed.
-- **Privacy:** there is no backend server and no data collection.
+- **Privacy:** there is no backend server and no data collection. The optional Discord activity
+  shows the running instance on the player's profile.
 - **Bedrock Edition:** installed and opened by a separate project,
   [BedrockOnLinux](https://github.com/Wyze3306/BedrockOnLinux).
 
@@ -31,8 +32,9 @@ install -Dm644 tri-launcher.desktop -t ~/.local/share/applications
 install -Dm644 icon.svg ~/.local/share/icons/hicolor/scalable/apps/tri-launcher.svg
 ```
 
-O launcher procura versões novas ao abrir e a cada 6 horas, e as instala sozinho. Isso só funciona
-em uma pasta sua, como `~/.local/bin`; em `/usr/bin`, ele só avisa.
+O launcher verifica atualizações ao abrir e a cada 6 horas e as instala automaticamente. Para isso,
+deve estar em uma pasta com permissão de escrita, como `~/.local/bin`; em `/usr/bin`, ele apenas
+notifica.
 
 ## Desenvolvimento
 
@@ -59,9 +61,9 @@ npm run tauri dev
 
 ## Builds oficiais
 
-Saem só pelo GitHub Actions. Para lançar uma versão, suba o número no `Cargo.toml` e rode o
-workflow Release com "publicar" marcado (ou envie a tag `vX.Y.Z`). Os launchers instalados se
-atualizam sozinhos.
+São gerados apenas pelo GitHub Actions. Para publicar uma versão, altere o número no `Cargo.toml` e
+execute o workflow Release com "publicar" marcado, ou envie a tag `vX.Y.Z`. Os launchers instalados
+são atualizados automaticamente.
 
 ## Créditos
 

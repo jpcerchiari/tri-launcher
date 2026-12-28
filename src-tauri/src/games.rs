@@ -13,6 +13,7 @@ use launcher_core::{
     bedrock::Engine,
     bedrock_engine::{Managed, Step, error_line},
     crash::{self, Exit, Fix, Problem},
+    discord,
     download::{Check, Progress},
     install::{Installed, Stage, install, manifest},
     instances::Instance,
@@ -21,7 +22,7 @@ use launcher_core::{
     places::{self, Join},
 };
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, async_runtime::JoinHandle};
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, BufReader},
     process::{Child, Command},
@@ -360,10 +361,14 @@ async fn play_installed(
         demo: demo(),
         join,
     };
+    let detail = match &instance.loader {
+        Some(loader) => format!("Minecraft {} com {}", instance.version, loader.kind.name()),
+        None => format!("Minecraft {}", instance.version),
+    };
     let (started, clock) = (SystemTime::now(), Instant::now());
     let child = launch(installed, &state.paths, session, &options).await?;
     state.instances.mark_played(id)?;
-    let ended = watch(app, id, &instance.name, child, stop, || {
+    let ended = watch(app, id, (&instance.name, &detail), child, stop, || {
         LogParser::new(session)
     })
     .await;
@@ -408,7 +413,15 @@ pub fn play_bedrock(app: &AppHandle) {
     run(app, BEDROCK.to_owned(), |app, id, stop| async move {
         let state = app.state::<AppState>();
         let child = state.bedrock().launch(&state.managed)?;
-        let ended = watch(&app, &id, "Bedrock", child, stop, LogParser::plain).await;
+        let ended = watch(
+            &app,
+            &id,
+            ("Bedrock", "Bedrock Edition"),
+            child,
+            stop,
+            LogParser::plain,
+        )
+        .await;
         Ok(match ended {
             None => None,
             Some(Ok(status)) if status.success() => None,
@@ -484,11 +497,36 @@ impl Drop for ProcessGroup {
 
 const GENERIC: &str = "O jogo foi encerrado por um erro. Consulte o log para mais detalhes.";
 
+/// ID público do aplicativo no Discord; sem ele, a atividade não existe.
+pub fn discord_app() -> Option<&'static str> {
+    option_env!("TRI_DISCORD_ID").filter(|id| !id.is_empty())
+}
+
+/// Tarefa que mostra o jogo no Discord até ser interrompida.
+fn show_activity(app: &AppHandle, title: &str, detail: &str) -> Option<JoinHandle<()>> {
+    let hidden = app
+        .state::<AppState>()
+        .settings
+        .lock()
+        .unwrap()
+        .hide_activity;
+    let id = discord_app().filter(|_| !hidden)?;
+    let started = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    let activity = discord::Activity {
+        title: title.to_owned(),
+        detail: detail.to_owned(),
+        started: started.unwrap_or_default().as_secs(),
+    };
+    Some(tauri::async_runtime::spawn(async move {
+        discord::show(id, &activity).await;
+    }))
+}
+
 /// Acompanha o jogo até ele fechar. Devolve `None` se a pessoa mandou fechar.
 async fn watch(
     app: &AppHandle,
     id: &str,
-    name: &str,
+    (name, detail): (&str, &str),
     mut child: Child,
     stop: oneshot::Receiver<()>,
     parser: impl Fn() -> LogParser,
@@ -502,6 +540,7 @@ async fn watch(
     let output = child.stdout.take().map(|s| pump(app, id, parser(), s));
     let errors = child.stderr.take().map(|s| pump(app, id, parser(), s));
     let tray = tray::show(app, id, name).await;
+    let activity = show_activity(app, name, detail);
 
     let mut stopped_by_user = false;
     let status = tokio::select! {
@@ -514,6 +553,9 @@ async fn watch(
             terminate(&mut child, id == BEDROCK).await
         }
     };
+    if let Some(activity) = activity {
+        activity.abort();
+    }
     if let Some(tray) = tray {
         tray.shutdown().await;
     }

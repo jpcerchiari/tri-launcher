@@ -310,6 +310,7 @@ fn failure(line: &str) -> Option<Cause> {
         "GLFW error 65542",
         "GLFW error 65543",
         "Pixel format not accelerated",
+        "No supported graphics backend was found",
         "GLFW error during init",
         "Failed to initialize GLFW",
         "Could not create the Java GL context",

@@ -6,6 +6,7 @@ pub mod bedrock_engine;
 pub mod config;
 pub mod content;
 pub mod crash;
+pub mod discord;
 pub mod download;
 pub mod error;
 pub mod files;

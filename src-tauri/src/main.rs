@@ -128,6 +128,7 @@ fn main() {
             commands::undo_content,
             commands::install_pack,
             commands::set_sounds,
+            commands::set_discord,
             commands::set_bedrock,
             commands::play_bedrock,
             commands::install_bedrock,

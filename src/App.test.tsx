@@ -52,6 +52,7 @@ const snapshot: api.Snapshot = {
   total_memory_mb: 16000,
   can_login: false,
   sounds: false,
+  discord: true,
   bedrock: { engine: "umu", exe: "", proton: "", command: "", prefix: "/p" },
   bedrock_missing: null,
   protons: [],
