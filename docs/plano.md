@@ -1,0 +1,25 @@
+# Plano
+
+Uma etapa só conta como pronta quando o critério é verificado.
+
+| # | Etapa | Pronto quando | Estado |
+|---|---|---|---|
+| 1 | Base: janela, temas, CI | abre em menos de 1 s; RAM perto de 200 MB com a webview | medido em ambiente virtual; falta medir em um PC com GPU |
+| 2 | Contas Microsoft | entrar, trocar, renovar e sair funcionam | |
+| 3 | Java Edition: download, Java correto, abrir, logs | uma versão antiga e a atual abrem | |
+| 4 | Instâncias isoladas | duas versões coexistem sem misturar arquivos | |
+| 5 | Config universal | agachar é aplicado antes e depois da 1.13 | |
+| 6 | Fabric, Quilt, NeoForge e Forge | cada um abre com um mod de teste | |
+| 7 | Modrinth: mods, modpacks, resource packs, shaders | instalar, atualizar e desfazer um modpack funciona | |
+| 8 | Bedrock para Windows via Proton | instala e abre com uma conta que tem o jogo | |
+| 9 | Acabamento: movimento, teclado, sons, bandeja | tudo navegável por teclado; RAM e abertura medidas de novo | |
+| 10 | CurseForge | um modpack com mod bloqueado orienta e conclui | |
+
+Fora da primeira versão: importar de outros launchers e backup de mundos.
+
+## Decisões
+
+- **Só Linux por enquanto.** Janela normal, sem paleta nem atalho global.
+- **DMABUF do WebKitGTK desligado.** Em ambiente virtual sem GPU, a RAM caiu de ~350 MB para ~194 MB. Por isso, nada de `backdrop-filter`.
+- **Bedrock pela versão do Windows**, porque a licença "Java & Bedrock" para PC não vale para a versão Android.
+- **Config universal só entra em instâncias novas.** Nas existentes, apenas pelo botão de aplicar, com backup.

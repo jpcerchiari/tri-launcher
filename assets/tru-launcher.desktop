@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Tru Launcher
+Comment=Launcher de Minecraft Java e Bedrock
+Exec=tru-launcher
+Icon=tru-launcher
+Categories=Game;
