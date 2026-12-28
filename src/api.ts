@@ -68,6 +68,19 @@ export interface Account {
   username: string;
 }
 
+export interface Bedrock {
+  engine: "umu" | "command";
+  exe: string;
+  proton: string;
+  command: string;
+  prefix: string;
+}
+
+export interface Imported {
+  name: string;
+  kind: "resource" | "behavior" | "skin" | "world";
+}
+
 export interface Snapshot {
   tiling: boolean;
   total_memory_mb: number;
@@ -75,6 +88,10 @@ export interface Snapshot {
   can_play: boolean;
   accounts: { accounts: Account[]; active: string | null };
   config: GameConfig;
+  sounds: boolean;
+  bedrock: Bedrock;
+  bedrock_missing: string | null;
+  protons: string[];
   instances: Instance[];
   status: Record<string, Status>;
   errors: Record<string, string>;
@@ -96,6 +113,12 @@ export interface GameVersion {
 export const snapshot = () => invoke<Snapshot>("snapshot");
 export const versions = () => invoke<{ versions: GameVersion[] }>("versions");
 export const saveTheme = (theme: Theme) => invoke<void>("set_theme", { theme });
+export const saveSounds = (sounds: boolean) => invoke<void>("set_sounds", { sounds });
+export const saveBedrock = (bedrock: Bedrock) => invoke<void>("set_bedrock", { bedrock });
+export const playBedrock = () => invoke<void>("play_bedrock");
+export const pickBedrock = (folder: boolean) =>
+  invoke<string | null>("pick_bedrock", { folder });
+export const importBedrock = () => invoke<Imported[]>("import_bedrock");
 export const saveConfig = (config: GameConfig) => invoke<void>("set_config", { config });
 export const loaderVersions = (kind: LoaderKind, minecraft: string) =>
   invoke<{ version: string; stable: boolean }[]>("loader_versions", { kind, minecraft });

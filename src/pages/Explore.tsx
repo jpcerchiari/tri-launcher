@@ -25,6 +25,7 @@ export function Explore(props: {
   data: Snapshot;
   progress: Record<string, Progress>;
   run: Run;
+  sound: (tune: "done") => void;
   targetId: string | null;
   onTarget: (id: string | null) => void;
   onOpen: (id: string) => void;
@@ -79,11 +80,15 @@ export function Explore(props: {
   const install = async (hit: Hit) => {
     setInstalling(hit.project_id);
     if (target) {
-      await run(addContent(target, hit.project_id));
+      const done = await run(addContent(target, hit.project_id).then(() => true));
+      if (done) props.sound("done");
       loadInstalled();
     } else {
       const id = await run(installPack(hit.project_id, hit.title));
-      if (id) props.onOpen(id);
+      if (id) {
+        props.sound("done");
+        props.onOpen(id);
+      }
     }
     setInstalling(null);
   };
@@ -99,12 +104,24 @@ export function Explore(props: {
   return (
     <div className="mx-auto max-w-3xl pb-6">
       <h1 className="mb-4 text-lg font-semibold">Mods e modpacks</h1>
-      <div className="mb-3 flex flex-wrap gap-1" role="tablist" aria-label="Tipo de conteúdo">
+      <div className="mb-3 flex flex-wrap gap-1" role="tablist" aria-label="Tipo de conteúdo"
+        onKeyDown={(event) => {
+          const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+          if (!step) return;
+          event.preventDefault();
+          const index = tabs.findIndex(({ value }) => value === kind);
+          const next = (index + step + tabs.length) % tabs.length;
+          setHits(null);
+          setKind(tabs[next]!.value);
+          event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
+        }}
+      >
         {tabs.map(({ value, label }) => (
           <button
             key={value}
             type="button"
             role="tab"
+            tabIndex={kind === value ? 0 : -1}
             aria-selected={kind === value}
             onClick={() => {
               setHits(null);
@@ -127,6 +144,7 @@ export function Explore(props: {
           <div className="mb-4 flex flex-wrap gap-2">
             <input
               type="search"
+              autoFocus
               aria-label="Buscar no Modrinth"
               placeholder="Buscar no Modrinth"
               value={query}

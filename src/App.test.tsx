@@ -3,8 +3,10 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import * as api from "./api";
 import { keyFromButton, keyFromCode, keyLabel } from "./keys";
+import { playSound } from "./sounds";
 
 vi.mock("./api");
+vi.mock("./sounds");
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 
 const config: api.GameConfig = {
@@ -43,6 +45,10 @@ const snapshot: api.Snapshot = {
   tiling: false,
   total_memory_mb: 16000,
   can_login: false,
+  sounds: false,
+  bedrock: { engine: "umu", exe: "", proton: "", command: "", prefix: "/p" },
+  bedrock_missing: null,
+  protons: [],
   can_play: false,
   accounts: { accounts: [], active: null },
   config,
@@ -162,6 +168,38 @@ test("um modpack vira uma instância nova", async () => {
   await vi.waitFor(() => expect(api.search).toHaveBeenCalledWith("", "modpack", null, 0));
   fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
   expect(api.installPack).toHaveBeenCalledWith("p1", "Projeto");
+});
+
+test("navega pelo teclado e só toca sons quando ligados", async () => {
+  vi.mocked(api.playBedrock).mockRejectedValue("falhou");
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  const { unmount } = render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Mundo/ }));
+  await screen.findByRole("button", { name: "Adicionar" });
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(await screen.findByRole("button", { name: /^Mundo/ })).toBeTruthy();
+
+  fireEvent.keyDown(document.body, { key: "4", ctrlKey: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Jogar" }));
+  await screen.findByText("falhou");
+  expect(playSound).not.toHaveBeenCalled();
+  unmount();
+
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, sounds: true });
+  render(<App />);
+  await screen.findByText("Nenhuma instância");
+  fireEvent.keyDown(document.body, { key: "4", ctrlKey: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Jogar" }));
+  await vi.waitFor(() => expect(playSound).toHaveBeenCalledWith("error"));
+});
+
+test("importa pacotes de Bedrock", async () => {
+  vi.mocked(api.importBedrock).mockResolvedValue([{ name: "Pacote X", kind: "world" }]);
+  render(<App />);
+  await screen.findByText("Nenhuma instância");
+  go("Bedrock");
+  fireEvent.click(await screen.findByRole("button", { name: "Escolher…" }));
+  expect(await screen.findByText("Pacote X")).toBeTruthy();
 });
 
 test("traduz teclas e botões para os nomes do jogo", () => {

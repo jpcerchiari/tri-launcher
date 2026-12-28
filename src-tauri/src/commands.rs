@@ -1,7 +1,8 @@
-use std::{collections::HashMap, process::Command};
+use std::{collections::HashMap, path::PathBuf, process::Command};
 
 use launcher_core::{
     accounts::AccountList,
+    bedrock::{self, Bedrock, Imported},
     config::GameConfig,
     content::State as ContentState,
     files,
@@ -9,11 +10,12 @@ use launcher_core::{
     instances::Instance,
     loaders::{self, Kind, Loader, LoaderVersion},
     modrinth::{ProjectType, SearchPage, Target},
-    settings::Theme,
+    settings::{Settings, Theme},
     version::Manifest,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     AppState, STARTED,
@@ -35,6 +37,11 @@ pub struct Snapshot {
     can_play: bool,
     accounts: AccountList,
     config: GameConfig,
+    sounds: bool,
+    bedrock: Bedrock,
+    /// O que falta para abrir o Bedrock.
+    bedrock_missing: Option<&'static str>,
+    protons: Vec<PathBuf>,
     instances: Vec<Instance>,
     status: HashMap<String, Status>,
     errors: HashMap<String, String>,
@@ -43,7 +50,12 @@ pub struct Snapshot {
 #[tauri::command]
 pub fn snapshot(state: State<'_, AppState>) -> Reply<Snapshot> {
     let accounts = state.accounts.list().map_err(text)?;
+    let settings = state.settings.lock().unwrap().clone();
     Ok(Snapshot {
+        sounds: settings.sounds,
+        bedrock_missing: settings.bedrock.missing(),
+        bedrock: settings.bedrock,
+        protons: bedrock::protons(),
         tiling: is_tiling(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()),
         total_memory_mb: total_memory_mb(),
         can_login: state.accounts.can_login(),
@@ -74,14 +86,68 @@ pub async fn loader_versions(
         .map_err(text)
 }
 
-#[tauri::command]
-pub fn set_theme(state: State<'_, AppState>, theme: Theme) -> Reply<()> {
+fn change_settings(state: &AppState, change: impl FnOnce(&mut Settings)) -> Reply<()> {
     let mut settings = state.settings.lock().unwrap();
     let mut updated = settings.clone();
-    updated.theme = theme;
+    change(&mut updated);
     updated.save(&state.settings_path).map_err(text)?;
     *settings = updated;
     Ok(())
+}
+
+#[tauri::command]
+pub fn set_theme(state: State<'_, AppState>, theme: Theme) -> Reply<()> {
+    change_settings(&state, |settings| settings.theme = theme)
+}
+
+#[tauri::command]
+pub fn set_sounds(app: AppHandle, state: State<'_, AppState>, sounds: bool) -> Reply<()> {
+    change_settings(&state, |settings| settings.sounds = sounds)?;
+    games::changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_bedrock(app: AppHandle, state: State<'_, AppState>, bedrock: Bedrock) -> Reply<()> {
+    change_settings(&state, |settings| settings.bedrock = bedrock)?;
+    games::changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn play_bedrock(app: AppHandle) {
+    games::play_bedrock(&app);
+}
+
+/// Escolhe o executável ou a pasta do prefixo. `None` se for cancelado.
+#[tauri::command(async)]
+pub fn pick_bedrock(app: AppHandle, folder: bool) -> Option<String> {
+    let dialog = app.dialog().file();
+    let picked = if folder {
+        dialog.blocking_pick_folder()
+    } else {
+        dialog
+            .add_filter("Minecraft.Windows.exe", &["exe"])
+            .blocking_pick_file()
+    };
+    picked.map(|path| path.to_string())
+}
+
+#[tauri::command(async)]
+pub fn import_bedrock(app: AppHandle, state: State<'_, AppState>) -> Reply<Vec<Imported>> {
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("Pacotes e mundos", &["mcpack", "mcaddon", "mcworld"])
+        .blocking_pick_files();
+    let bedrock = state.settings.lock().unwrap().bedrock.clone();
+    let _reservation = reserve(&app, games::BEDROCK)?;
+    let mut done = Vec::new();
+    for file in picked.into_iter().flatten() {
+        let path = file.into_path().map_err(text)?;
+        done.extend(bedrock.import(&path).map_err(text)?);
+    }
+    Ok(done)
 }
 
 #[tauri::command]

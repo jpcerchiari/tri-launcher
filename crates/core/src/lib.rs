@@ -1,6 +1,7 @@
 //! Lógica do launcher, sem dependência da interface.
 
 pub mod accounts;
+pub mod bedrock;
 pub mod config;
 pub mod content;
 pub mod download;

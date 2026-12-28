@@ -1,14 +1,14 @@
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import * as m from "motion/react-m";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type Theme, saveTheme } from "./api";
 import { TitleBar } from "./TitleBar";
 import { bedrockIcon, configIcon, instancesIcon, modsIcon, preferencesIcon } from "./icons";
+import { BedrockPage } from "./pages/Bedrock";
 import { Explore } from "./pages/Explore";
 import { GameConfigPage } from "./pages/GameConfig";
 import { InstanceDetail } from "./pages/InstanceDetail";
 import { Instances } from "./pages/Instances";
-import { Placeholder } from "./pages/Placeholder";
 import { Preferences } from "./pages/Preferences";
 import { Button } from "./ui";
 import { useLauncher } from "./useLauncher";
@@ -32,8 +32,30 @@ export function App() {
   // Instância escolhida para receber mods; sem ela, a busca é de modpacks.
   const [targetId, setTargetId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const { data, progress, error, dismissError, run } = useLauncher();
+  const { data, progress, error, dismissError, run, sound } = useLauncher();
   const openInstance = data?.instances.find(({ id }) => id === openId);
+
+  // Ctrl+1 a Ctrl+5 trocam de seção, Ctrl+F busca mods e Esc volta à lista.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      const target = event.ctrlKey
+        ? event.key === "f"
+          ? "mods"
+          : pages[Number(event.key) - 1]?.id
+        : undefined;
+      if (target) {
+        event.preventDefault();
+        setPage(target);
+        setOpenId(null);
+        if (event.key === "f") document.querySelector<HTMLElement>("[type=search]")?.focus();
+      } else if (event.key === "Escape" && !(event.target instanceof HTMLInputElement)) {
+        setOpenId(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const changeTheme = (next: Theme) => {
     document.documentElement.dataset.theme = next;
@@ -67,6 +89,7 @@ export function App() {
             data={data}
             progress={progress}
             run={run}
+            sound={sound}
             targetId={targetId}
             onTarget={setTargetId}
             onOpen={(id) => {
@@ -80,12 +103,7 @@ export function App() {
           <GameConfigPage initial={data.config} totalMemoryMb={data.total_memory_mb} run={run} />
         );
       case "bedrock":
-        return (
-          <Placeholder
-            title="Bedrock"
-            text="Aqui você vai instalar e abrir o Bedrock. Ainda em construção."
-          />
-        );
+        return <BedrockPage data={data} run={run} />;
       case "preferences":
         return <Preferences data={data} run={run} theme={theme} onTheme={changeTheme} />;
     }

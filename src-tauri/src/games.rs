@@ -18,10 +18,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, BufReader},
+    process::{Child, Command},
     sync::oneshot,
 };
 
-use crate::{AppState, window};
+use crate::{AppState, tray, window};
 
 const LOG_LINES: usize = 1000;
 
@@ -306,47 +307,97 @@ async fn play_installed(
         jvm_args: instance.jvm_args.clone(),
         demo: demo(),
     };
-    let mut child = launch(installed, &state.paths, session, &options).await?;
+    let child = launch(installed, &state.paths, session, &options).await?;
     state.instances.mark_played(id)?;
+    Ok(watch(app, id, &instance.name, child, stop, || {
+        LogParser::new(session)
+    })
+    .await)
+}
+
+/// Identificador do Bedrock entre os jogos; o `@` nunca aparece em instâncias.
+pub const BEDROCK: &str = "@bedrock";
+
+pub fn play_bedrock(app: &AppHandle) {
+    run(app, BEDROCK.to_owned(), |app, id, stop| async move {
+        let bedrock = app
+            .state::<AppState>()
+            .settings
+            .lock()
+            .unwrap()
+            .bedrock
+            .clone();
+        let child = bedrock.launch()?;
+        Ok(watch(&app, &id, "Bedrock", child, stop, LogParser::plain).await)
+    });
+}
+
+/// Acompanha o jogo até ele fechar. Devolve a mensagem de erro, se houver.
+async fn watch(
+    app: &AppHandle,
+    id: &str,
+    name: &str,
+    mut child: Child,
+    stop: oneshot::Receiver<()>,
+    parser: impl Fn() -> LogParser,
+) -> Option<String> {
+    let state = app.state::<AppState>();
     if let Some(game) = state.games.active().get_mut(id) {
         game.status = Status::Running;
     }
     changed(app);
     window::hide(app);
+    let output = child.stdout.take().map(|s| pump(app, id, parser(), s));
+    let errors = child.stderr.take().map(|s| pump(app, id, parser(), s));
+    let tray = tray::show(app, id, name).await;
 
-    let output = child.stdout.take().map(|s| pump(app, id, session, s));
-    let errors = child.stderr.take().map(|s| pump(app, id, session, s));
     let mut stopped_by_user = false;
     let status = tokio::select! {
         status = child.wait() => status,
         _ = stop => {
             stopped_by_user = true;
-            let _ = child.start_kill();
-            child.wait().await
+            terminate(&mut child, id == BEDROCK).await
         }
     };
+    if let Some(tray) = tray {
+        tray.shutdown().await;
+    }
     for task in [output, errors].into_iter().flatten() {
         // Processos filhos do jogo podem manter a saída aberta.
         let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
     }
-    Ok(match status {
+    match status {
         Ok(status) if status.success() || stopped_by_user => None,
-        Ok(_) => {
-            Some("O jogo fechou com erro. O motivo costuma estar no log da instância.".to_owned())
-        }
+        Ok(_) => Some("O jogo fechou com erro. O motivo costuma estar no log.".to_owned()),
         Err(e) => Some(e.to_string()),
-    })
+    }
+}
+
+/// Fecha o jogo. O Bedrock tem um grupo de processos próprio, com os do Wine.
+async fn terminate(child: &mut Child, group: bool) -> std::io::Result<std::process::ExitStatus> {
+    if let (true, Some(pid)) = (group, child.id()) {
+        for signal in ["-TERM", "-KILL"] {
+            let _ = Command::new("kill")
+                .args([signal, "--", &format!("-{pid}")])
+                .status()
+                .await;
+            if let Ok(status) = tokio::time::timeout(Duration::from_secs(5), child.wait()).await {
+                return status;
+            }
+        }
+    }
+    let _ = child.start_kill();
+    child.wait().await
 }
 
 fn pump(
     app: &AppHandle,
     id: &str,
-    session: &Session,
+    mut parser: LogParser,
     stream: impl AsyncRead + Send + Unpin + 'static,
 ) -> tauri::async_runtime::JoinHandle<()> {
     let app = app.clone();
     let id = id.to_owned();
-    let mut parser = LogParser::new(session);
     tauri::async_runtime::spawn(async move {
         let mut reader = BufReader::new(stream);
         let mut raw = Vec::new();

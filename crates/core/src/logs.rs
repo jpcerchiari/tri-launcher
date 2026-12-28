@@ -9,6 +9,14 @@ pub struct LogParser {
 }
 
 impl LogParser {
+    /// Para saídas sem conta envolvida.
+    pub fn plain() -> Self {
+        Self {
+            event: None,
+            token: String::new(),
+        }
+    }
+
     pub fn new(session: &Session) -> Self {
         Self {
             event: None,

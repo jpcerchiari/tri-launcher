@@ -1,5 +1,6 @@
 mod commands;
 mod games;
+mod tray;
 mod window;
 
 use std::{
@@ -67,6 +68,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             let _ = window::show(app);
         }))
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
             commands::versions,
@@ -85,6 +87,11 @@ fn main() {
             commands::update_content,
             commands::undo_content,
             commands::install_pack,
+            commands::set_sounds,
+            commands::set_bedrock,
+            commands::play_bedrock,
+            commands::pick_bedrock,
+            commands::import_bedrock,
             commands::apply_config,
             commands::play,
             commands::stop,

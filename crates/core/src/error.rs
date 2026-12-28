@@ -44,6 +44,12 @@ pub enum Error {
     NeedsLoader,
     #[error("o modpack pede {0} de um site não permitido")]
     ForbiddenSource(String),
+    #[error("{0}")]
+    BedrockSetup(&'static str),
+    #[error("o arquivo não tem nenhum pacote ou mundo de Bedrock")]
+    NotBedrockContent,
+    #[error("o conteúdo do arquivo é grande demais")]
+    TooBig,
     #[error("a instância não existe mais")]
     UnknownInstance,
     #[error("dê um nome à instância")]

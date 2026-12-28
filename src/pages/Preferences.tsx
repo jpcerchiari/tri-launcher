@@ -1,6 +1,7 @@
-import type { Snapshot, Theme } from "../api";
+import { type Snapshot, type Theme, saveSounds } from "../api";
 import { Row, Section } from "../ui";
 import type { Run } from "../useLauncher";
+import { playSound } from "../sounds";
 import { Accounts } from "./Accounts";
 
 const themes: { value: Theme; label: string }[] = [
@@ -8,6 +9,12 @@ const themes: { value: Theme; label: string }[] = [
   { value: "light", label: "Claro" },
   { value: "dark", label: "Escuro" },
 ];
+
+const shortcuts = [
+  ["Ctrl+1 a Ctrl+5", "Trocar de seção"],
+  ["Ctrl+F", "Buscar mods e modpacks"],
+  ["Esc", "Voltar à lista de instâncias"],
+] as const;
 
 export function Preferences(props: {
   data: Snapshot;
@@ -40,6 +47,25 @@ export function Preferences(props: {
             ))}
           </div>
         </Row>
+        <Row label="Sons" htmlFor="sounds" hint="Ao terminar uma instalação ou quando algo falha">
+          <input
+            id="sounds"
+            type="checkbox"
+            checked={props.data.sounds}
+            onChange={(e) => {
+              if (e.target.checked) playSound("done");
+              void props.run(saveSounds(e.target.checked));
+            }}
+            className="size-4 accent-accent"
+          />
+        </Row>
+      </Section>
+      <Section title="Atalhos">
+        {shortcuts.map(([keys, label]) => (
+          <Row key={keys} label={label}>
+            <kbd className="text-xs text-muted">{keys}</kbd>
+          </Row>
+        ))}
       </Section>
     </div>
   );

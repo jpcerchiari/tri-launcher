@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Result, files};
+use crate::{Result, bedrock::Bedrock, files};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -29,6 +29,8 @@ impl Theme {
 #[serde(default)]
 pub struct Settings {
     pub theme: Theme,
+    pub sounds: bool,
+    pub bedrock: Bedrock,
 }
 
 impl Settings {
@@ -59,6 +61,7 @@ mod tests {
         let path = dir.path().join("novo/settings.json");
         let settings = Settings {
             theme: Theme::Light,
+            ..Settings::default()
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path).unwrap(), settings);
