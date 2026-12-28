@@ -256,7 +256,7 @@ export function Wardrobe(props: { account: Account | undefined; onClose: () => v
           {tab === "capes" ? (
             <>
               <p className="max-w-full truncate text-[17px] font-bold">
-                {shownCape?.name ?? "Sem capa"}
+                {capes ? (shownCape?.name ?? "Sem capa") : account?.username}
               </p>
               {capes && (
                 <Button
