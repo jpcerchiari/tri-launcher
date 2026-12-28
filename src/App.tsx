@@ -1,6 +1,6 @@
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import * as m from "motion/react-m";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Theme, saveTheme } from "./api";
 import { Backdrop } from "./Scene";
 import { biomeOf, biomes } from "./scene";
@@ -33,6 +33,7 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   // Instância escolhida para receber mods; sem ela, a busca é de modpacks.
   const [targetId, setTargetId] = useState<string | null>(null);
+  const shade = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const { data, progress, error, dismissError, run, sound } = useLauncher();
@@ -99,6 +100,9 @@ export function App() {
             run={run}
             selected={selected}
             onSelect={setSelectedId}
+            onScroll={(amount) => {
+              if (shade.current) shade.current.style.opacity = String(amount);
+            }}
             onOpen={setOpenId}
             onExplore={() => {
               setTargetId(null);
@@ -141,6 +145,12 @@ export function App() {
               <Backdrop biome={biome} seed={selected?.id ?? "tri"} tile={26} />
               <div className="absolute inset-0 bg-linear-to-t from-[#07090c] via-[#07090c]/35 via-40% to-transparent" />
               <div className="absolute inset-0 bg-linear-to-r from-[#07090c]/65 to-transparent to-55%" />
+              {/* Escurece a paisagem conforme a lista sobe por cima dela. */}
+              <div
+                ref={shade}
+                className="absolute inset-0 bg-[#07090c]/85"
+                style={{ opacity: 0 }}
+              />
             </div>
           )}
           <TitleBar tiling={data?.tiling ?? true} />

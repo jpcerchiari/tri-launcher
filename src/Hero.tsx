@@ -23,7 +23,7 @@ export function Hero(props: {
 export function HeroText({ title, detail }: { title: string; detail: ReactNode }) {
   return (
     <div className="relative max-w-2xl text-white">
-      <h1 className="line-clamp-2 text-3xl leading-none sm:text-5xl text-balance break-words">
+      <h1 className="line-clamp-2 pb-1 text-3xl leading-[1.08] sm:text-5xl text-balance break-words">
         {title}
       </h1>
       <div className="mt-3 text-[15px] font-medium text-white/80 tabular-nums">{detail}</div>

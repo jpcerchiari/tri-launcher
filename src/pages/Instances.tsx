@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { useReducedMotion } from "motion/react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type GameVersion,
   type Instance,
@@ -256,8 +257,12 @@ export function Instances(props: {
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
   onExplore: () => void;
+  /** Quanto da página já rolou, de 0 a 1. */
+  onScroll: (amount: number) => void;
 }) {
   const { data, run, selected } = props;
+  const page = useRef<HTMLDivElement>(null);
+  const still = useReducedMotion();
   const [creating, setCreating] = useState(false);
   const create = () => setCreating(true);
   const error = selected && !data.status[selected.id] && data.errors[selected.id];
@@ -265,52 +270,68 @@ export function Instances(props: {
 
   return (
     <>
-      <div className="on-dark -mx-8 flex h-full flex-col overflow-y-auto px-8">
+      <div
+        ref={page}
+        className="on-dark -mx-8 flex h-full flex-col overflow-y-auto px-8"
+        onScroll={({ currentTarget: { scrollTop, clientHeight } }) =>
+          props.onScroll(Math.min(1, scrollTop / (clientHeight * 0.4)))
+        }
+      >
         {selected ? (
           <>
-            <div className="mt-auto flex flex-col gap-5 md:mt-0 md:min-h-64 md:flex-1 md:flex-row-reverse md:items-end md:justify-between">
-              <Player data={data} run={run} />
-              <div className="min-w-0">
-                <HeroText
-                  title={selected.name}
-                  detail={<InstanceDetails instance={selected} data={data} progress={progress} />}
-                />
-                {error && (
-                  <p role="alert" className="mt-2 max-w-xl text-[13px] font-medium text-[#ff9aa0]">
-                    {error}
-                  </p>
-                )}
+            {/* Deixa à vista uma fileira e o começo da próxima. */}
+            <div className="flex min-h-[calc(100%-11rem)] shrink-0 flex-col">
+              <div className="mt-auto flex flex-col gap-5 md:mt-0 md:min-h-64 md:flex-1 md:flex-row-reverse md:items-end md:justify-between">
+                <Player data={data} run={run} />
+                <div className="min-w-0">
+                  <HeroText
+                    title={selected.name}
+                    detail={<InstanceDetails instance={selected} data={data} progress={progress} />}
+                  />
+                  {error && (
+                    <p
+                      role="alert"
+                      className="mt-2 max-w-xl text-[13px] font-medium text-[#ff9aa0]"
+                    >
+                      {error}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="mt-6 mb-9 flex flex-wrap items-center gap-3">
+                <InstanceActions instance={selected} data={data} progress={progress} run={run}>
+                  <Button
+                    variant="glass"
+                    className="h-12 px-5"
+                    onClick={() => props.onOpen(selected.id)}
+                  >
+                    Mods e ajustes
+                  </Button>
+                </InstanceActions>
+                <div className="flex gap-2 md:ml-auto">
+                  <Button variant="glass" className="h-12 px-5" onClick={props.onExplore}>
+                    Instalar modpack
+                  </Button>
+                  <Button variant="glass" className="h-12 px-5" onClick={create}>
+                    Nova instância
+                  </Button>
+                </div>
               </div>
             </div>
-            <div className="mt-6 mb-9 flex flex-wrap items-center gap-3">
-              <InstanceActions instance={selected} data={data} progress={progress} run={run}>
-                <Button
-                  variant="glass"
-                  className="h-12 px-5"
-                  onClick={() => props.onOpen(selected.id)}
-                >
-                  Mods e ajustes
-                </Button>
-              </InstanceActions>
-              <div className="flex gap-2 md:ml-auto">
-                <Button variant="glass" className="h-12 px-5" onClick={props.onExplore}>
-                  Instalar modpack
-                </Button>
-                <Button variant="glass" className="h-12 px-5" onClick={create}>
-                  Nova instância
-                </Button>
-              </div>
-            </div>
-            <ul className="-mx-8 flex shrink-0 gap-3 overflow-x-auto px-8 pt-1 pb-6 [scrollbar-width:none]">
+            <ul className="grid shrink-0 grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-3 gap-y-4 pt-1 pb-8">
               {byRecent(data.instances).map((instance) => (
-                <li key={instance.id} className="shrink-0">
+                <li
+                  key={instance.id}
+                  className="[contain-intrinsic-size:auto_8.75rem] [content-visibility:auto]"
+                >
                   <button
                     type="button"
                     aria-pressed={instance.id === selected.id}
-                    onClick={() => props.onSelect(instance.id)}
-                    onDoubleClick={() => props.onOpen(instance.id)}
-                    onFocus={(e) => e.currentTarget.scrollIntoView?.({ inline: "nearest" })}
-                    className="group block w-44 rounded-lg text-left text-white"
+                    onClick={() => {
+                      props.onSelect(instance.id);
+                      page.current?.scrollTo({ top: 0, behavior: still ? "instant" : "smooth" });
+                    }}
+                    className="group block w-full rounded-lg text-left text-white"
                   >
                     <span className="relative block h-24 overflow-hidden rounded-lg border-2 border-white/15 transition-colors group-hover:border-white/50 group-aria-pressed:border-accent">
                       <Scene biome={biomeOf(instance.id)} seed={instance.id} tile={11} />

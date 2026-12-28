@@ -174,11 +174,11 @@ export function Player({ data, run }: { data: Snapshot; run: Run }) {
   };
 
   return (
-    <div className="flex flex-col items-start md:h-full md:max-h-[34rem] md:items-center">
+    <div className="flex flex-col items-start md:items-center md:justify-end md:self-stretch">
       <button
         type="button"
         aria-label={account ? `Skin de ${account.username}` : "Entrar com sua conta"}
-        className="hidden min-h-0 w-64 flex-1 cursor-grab touch-none rounded-lg active:cursor-grabbing md:block"
+        className="relative hidden min-h-0 w-64 flex-1 md:max-h-[32rem] cursor-grab touch-none rounded-lg active:cursor-grabbing md:block"
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -201,7 +201,7 @@ export function Player({ data, run }: { data: Snapshot; run: Run }) {
           if (!dragged.current) setChoosing(true);
         }}
       >
-        <canvas ref={canvas} aria-hidden="true" className="size-full" />
+        <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
       </button>
       <Button variant="glass" className="max-w-64" onClick={() => setChoosing(true)}>
         <span className="truncate">{account ? account.username : "Entrar"}</span>
