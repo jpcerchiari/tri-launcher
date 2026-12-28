@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type GameVersion,
   type LoaderKind,
@@ -34,16 +34,6 @@ const slug = (name: string) =>
     .join("-")
     .slice(0, 48) || "instancia";
 
-/** O valor depois que ele para de mudar: redesenhar a cada tecla travaria a digitação. */
-function useSettled(value: string) {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), 250);
-    return () => clearTimeout(timer);
-  }, [value]);
-  return settled;
-}
-
 /** Versão recomendada de cada loader; `null` quando não existe para o jogo. */
 function useLoaders(version: string) {
   const [found, setFound] = useState<Record<string, string | null>>({});
@@ -78,6 +68,9 @@ export function CreateInstance(props: {
   const [failure, setFailure] = useState<string | null>(null);
   const [channel, setChannel] = useState<Channel>("release");
   const [limit, setLimit] = useState(FEW);
+  // Redesenhar a cada tecla travaria a digitação: a prévia espera uma pausa.
+  const field = useRef<HTMLInputElement>(null);
+  const pause = useRef(0);
   const [name, setName] = useState("");
   const [version, setVersion] = useState<string | null>(null);
   const [kind, setKind] = useState<LoaderKind | "">("");
@@ -91,16 +84,19 @@ export function CreateInstance(props: {
     );
   }, []);
 
+  useEffect(() => () => clearTimeout(pause.current), []);
+
   const shown = all.filter(({ type }) => type.startsWith(channel));
   const latest = all.find(({ type }) => type === "release")?.id ?? "";
   const selected = version ?? latest;
   const title = name.trim() || selected || "Nova instância";
-  const seed = useSettled(slug(title));
+  const seed = slug(title);
   const biome = chosenBiome ?? biomeOf(seed);
   const loaderOf = useLoaders(selected);
   const unavailable = kind !== "" && loaderOf(kind) === null;
 
   const create = async () => {
+    const typed = field.current?.value.trim() || selected;
     let loader = null;
     if (kind) {
       const found = await loaderVersions(kind, selected);
@@ -108,7 +104,7 @@ export function CreateInstance(props: {
       if (!best) throw `O ${loaderNames[kind]} não está disponível para o Minecraft ${selected}.`;
       loader = { kind, version: best.version };
     }
-    return createInstance(title, selected, loader, biome);
+    return createInstance(typed, selected, loader, chosenBiome ?? biomeOf(slug(typed)));
   };
 
   const start = (action: "create" | "import") => {
@@ -154,13 +150,16 @@ export function CreateInstance(props: {
             </p>
           </div>
           <input
+            ref={field}
             aria-label="Nome"
             autoFocus
             maxLength={80}
             spellCheck={false}
-            value={name}
             placeholder="Nome da instância"
-            onChange={(e) => setName(e.target.value)}
+            onChange={() => {
+              clearTimeout(pause.current);
+              pause.current = window.setTimeout(() => setName(field.current?.value ?? ""), 250);
+            }}
             className={`${inputClass} h-11 text-[14px]`}
           />
           {(failure || unavailable) && (
