@@ -14,7 +14,8 @@ import {
 import { Button, Dialog, Section, SliderRow, TextField } from "../ui";
 import type { Run } from "../useLauncher";
 import { memoryRow, splitArgs } from "./GameConfig";
-import { PlayButton, StatusLine } from "./Instances";
+import { ContentList } from "./ContentList";
+import { PlayButton, StatusLine, describe } from "./Instances";
 
 function Log({ id }: { id: string }) {
   const [lines, setLines] = useState<string[]>([]);
@@ -53,7 +54,7 @@ function Log({ id }: { id: string }) {
   );
 }
 
-function Settings(props: { instance: Instance; totalMemoryMb: number; run: Run }) {
+function Settings(props: { instance: Instance; totalMemoryMb: number; busy: boolean; run: Run }) {
   const { instance } = props;
   const [name, setName] = useState(instance.name);
   const [memoryMb, setMemoryMb] = useState(instance.memory_mb);
@@ -90,7 +91,7 @@ function Settings(props: { instance: Instance; totalMemoryMb: number; run: Run }
           />
         </div>
         <div className="flex justify-end p-3">
-          <Button type="submit" disabled={!changed || !name.trim()}>
+          <Button type="submit" disabled={props.busy || !changed || !name.trim()}>
             Salvar
           </Button>
         </div>
@@ -105,6 +106,7 @@ export function InstanceDetail(props: {
   progress?: Progress;
   run: Run;
   onOpen: (id: string | null) => void;
+  onExplore: () => void;
 }) {
   const { instance, data, run } = props;
   const [confirming, setConfirming] = useState<"delete" | "config" | null>(null);
@@ -128,7 +130,7 @@ export function InstanceDetail(props: {
             {data.status[instance.id] ? (
               <StatusLine data={data} id={instance.id} progress={props.progress} />
             ) : (
-              `Minecraft ${instance.version}`
+              `Minecraft ${describe(instance)}`
             )}
           </p>
         </div>
@@ -160,10 +162,12 @@ export function InstanceDetail(props: {
         </Button>
       </div>
 
+      <ContentList instance={instance} busy={busy} run={run} onExplore={props.onExplore} />
       <Settings
         key={`${instance.memory_mb} ${instance.jvm_args.join(" ")} ${instance.name}`}
         instance={instance}
         totalMemoryMb={data.total_memory_mb}
+        busy={busy}
         run={run}
       />
       <Log id={instance.id} />

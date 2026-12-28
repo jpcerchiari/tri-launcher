@@ -12,6 +12,7 @@ use std::{
 use launcher_core::{
     accounts::{Accounts, Endpoints},
     config::GameConfig,
+    content::Content,
     download::Downloader,
     files,
     instances::Instances,
@@ -27,6 +28,7 @@ pub struct AppState {
     downloader: Downloader,
     accounts: Accounts,
     instances: Instances,
+    content: Content,
     games: games::Games,
     settings_path: PathBuf,
     settings: Mutex<Settings>,
@@ -76,6 +78,13 @@ fn main() {
             commands::duplicate_instance,
             commands::delete_instance,
             commands::open_instance_folder,
+            commands::search,
+            commands::content,
+            commands::add_content,
+            commands::remove_content,
+            commands::update_content,
+            commands::undo_content,
+            commands::install_pack,
             commands::apply_config,
             commands::play,
             commands::stop,
@@ -101,8 +110,10 @@ fn main() {
                 Endpoints::default(),
                 config_dir.join("accounts.json"),
             );
+            let instances = Instances::new(paths.root.join("instances"));
             app.manage(AppState {
-                instances: Instances::new(paths.root.join("instances")),
+                content: Content::new(&paths, downloader.clone(), instances.clone()),
+                instances,
                 paths,
                 downloader,
                 accounts,

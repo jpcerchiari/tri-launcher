@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod config;
+pub mod content;
 pub mod download;
 pub mod error;
 pub mod files;
@@ -11,6 +12,7 @@ pub mod keys;
 pub mod launch;
 pub mod loaders;
 pub mod logs;
+pub mod modrinth;
 pub mod paths;
 pub mod runtime;
 pub mod settings;

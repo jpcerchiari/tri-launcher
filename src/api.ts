@@ -18,10 +18,45 @@ export interface GameConfig {
   jvm_args: string[];
 }
 
+export type LoaderKind = "fabric" | "quilt" | "neoforge" | "forge";
+
+export interface Loader {
+  kind: LoaderKind;
+  version: string;
+}
+
+export type ProjectType = "mod" | "modpack" | "resourcepack" | "shader";
+
+export interface Hit {
+  project_id: string;
+  title: string;
+  description: string;
+  author: string;
+  downloads: number;
+  icon_url: string | null;
+}
+
+export interface ContentItem {
+  kind: ProjectType;
+  title: string;
+  path: string;
+  project: string | null;
+  version_number: string;
+  dependency: boolean;
+  from_pack: boolean;
+}
+
+export interface InstanceContent {
+  pack: { title: string; version_number: string } | null;
+  items: ContentItem[];
+  can_undo: boolean;
+}
+
 export interface Instance {
   id: string;
   name: string;
   version: string;
+  loader: Loader | null;
   memory_mb: number | null;
   jvm_args: string[];
   last_played: number | null;
@@ -47,7 +82,7 @@ export interface Snapshot {
 
 export interface Progress {
   id: string;
-  stage: "java" | "game" | "assets";
+  stage: "java" | "game" | "loader" | "assets" | "content";
   done: number;
   total: number;
   bytes: number;
@@ -62,8 +97,25 @@ export const snapshot = () => invoke<Snapshot>("snapshot");
 export const versions = () => invoke<{ versions: GameVersion[] }>("versions");
 export const saveTheme = (theme: Theme) => invoke<void>("set_theme", { theme });
 export const saveConfig = (config: GameConfig) => invoke<void>("set_config", { config });
-export const createInstance = (name: string, version: string) =>
-  invoke<string>("create_instance", { name, version });
+export const loaderVersions = (kind: LoaderKind, minecraft: string) =>
+  invoke<{ version: string; stable: boolean }[]>("loader_versions", { kind, minecraft });
+export const createInstance = (name: string, version: string, loader: Loader | null) =>
+  invoke<string>("create_instance", { name, version, loader });
+export const search = (
+  query: string,
+  kind: ProjectType,
+  instance: string | null,
+  offset: number,
+) => invoke<{ hits: Hit[]; total_hits: number }>("search", { query, kind, instance, offset });
+export const readContent = (id: string) => invoke<InstanceContent>("content", { id });
+export const addContent = (id: string, project: string) =>
+  invoke<void>("add_content", { id, project });
+export const removeContent = (id: string, path: string) =>
+  invoke<void>("remove_content", { id, path });
+export const updateContent = (id: string) => invoke<number>("update_content", { id });
+export const undoContent = (id: string) => invoke<void>("undo_content", { id });
+export const installPack = (project: string, title: string) =>
+  invoke<string>("install_pack", { project, title });
 export const updateInstance = (
   id: string,
   changes: { name: string; memoryMb: number | null; jvmArgs: string[] },

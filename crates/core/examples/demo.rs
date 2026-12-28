@@ -3,6 +3,7 @@
 
 use launcher_core::{
     config::GameConfig,
+    content::Content,
     download::{Check, Downloader},
     install::{install, manifest},
     instances::Instances,
@@ -17,7 +18,10 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let (Some(id), Some(root)) = (args.next(), args.next()) else {
-        return Err("uso: demo <versão> <pasta> [fabric|quilt|neoforge|forge] [mod.jar...]".into());
+        return Err(
+            "uso: demo <versão> <pasta> [fabric|quilt|neoforge|forge] [projeto do Modrinth...]"
+                .into(),
+        );
     };
     let kind: Option<Kind> = args
         .next()
@@ -65,10 +69,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut instance = instances.create(&id, &id, loader, &config)?;
     instances.first_run(&mut instance, &installed, &config)?;
 
-    let mods = instances.game_dir(&instance.id)?.join("mods");
-    std::fs::create_dir_all(&mods)?;
-    for file in args.map(std::path::PathBuf::from) {
-        std::fs::copy(&file, mods.join(file.file_name().ok_or("mod inválido")?))?;
+    let content = Content::new(&paths, downloader.clone(), instances.clone());
+    for project in args {
+        content.add(&instance.id, &project, &|_| {}).await?;
+    }
+    for item in content.state(&instance.id)?.items {
+        eprintln!("instalado: {} {}", item.title, item.version_number);
     }
 
     let session = Session {

@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { type Theme, saveTheme } from "./api";
 import { TitleBar } from "./TitleBar";
 import { bedrockIcon, configIcon, instancesIcon, modsIcon, preferencesIcon } from "./icons";
+import { Explore } from "./pages/Explore";
 import { GameConfigPage } from "./pages/GameConfig";
 import { InstanceDetail } from "./pages/InstanceDetail";
 import { Instances } from "./pages/Instances";
@@ -28,6 +29,8 @@ const initialTheme = () => (document.documentElement.dataset.theme as Theme) ?? 
 export function App() {
   const [page, setPage] = useState<PageId>("instances");
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  // Instância escolhida para receber mods; sem ela, a busca é de modpacks.
+  const [targetId, setTargetId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const { data, progress, error, dismissError, run } = useLauncher();
   const openInstance = data?.instances.find(({ id }) => id === openId);
@@ -49,15 +52,27 @@ export function App() {
             progress={progress[openInstance.id]}
             run={run}
             onOpen={setOpenId}
+            onExplore={() => {
+              setTargetId(openInstance.id);
+              setPage("mods");
+              setOpenId(null);
+            }}
           />
         ) : (
           <Instances data={data} progress={progress} run={run} onOpen={setOpenId} />
         );
       case "mods":
         return (
-          <Placeholder
-            title="Mods e modpacks"
-            text="Aqui você vai buscar e instalar conteúdo do Modrinth. Ainda em construção."
+          <Explore
+            data={data}
+            progress={progress}
+            run={run}
+            targetId={targetId}
+            onTarget={setTargetId}
+            onOpen={(id) => {
+              setPage("instances");
+              setOpenId(id);
+            }}
           />
         );
       case "config":

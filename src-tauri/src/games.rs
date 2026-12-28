@@ -77,10 +77,6 @@ impl Games {
             .collect()
     }
 
-    pub fn is_active(&self, id: &str) -> bool {
-        self.active().contains_key(id)
-    }
-
     pub fn any_running(&self) -> bool {
         self.active()
             .values()
@@ -116,6 +112,55 @@ impl Games {
         );
         self.logs.lock().unwrap().remove(id);
         Some(stopped)
+    }
+}
+
+/// Reserva a instância enquanto existir, para o jogo não abrir no meio de uma
+/// mudança nos arquivos dela.
+pub struct Reservation {
+    app: AppHandle,
+    id: String,
+}
+
+impl Reservation {
+    pub fn new(app: &AppHandle, id: &str) -> Option<Self> {
+        app.state::<AppState>().games.begin(id)?;
+        changed(app);
+        Some(Self {
+            app: app.clone(),
+            id: id.to_owned(),
+        })
+    }
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        self.app.state::<AppState>().games.active().remove(&self.id);
+        changed(&self.app);
+    }
+}
+
+/// Repassa o progresso à interface, no máximo dez vezes por segundo.
+pub fn reporter(app: &AppHandle, id: &str) -> impl Fn(&'static str, Progress) + Sync + Send {
+    let (app, id) = (app.clone(), id.to_owned());
+    let last = Mutex::new((Instant::now() - Duration::from_secs(1), ""));
+    move |stage, progress| {
+        let mut last = last.lock().unwrap();
+        let finished = progress.done_files == progress.total_files;
+        if last.0.elapsed() < Duration::from_millis(100) && last.1 == stage && !finished {
+            return;
+        }
+        *last = (Instant::now(), stage);
+        let _ = app.emit(
+            "progress",
+            ProgressEvent {
+                id: &id,
+                stage,
+                done: progress.done_files,
+                total: progress.total_files,
+                bytes: progress.done_bytes,
+            },
+        );
     }
 }
 
@@ -225,7 +270,7 @@ async fn prepare(app: &AppHandle, instance: &Instance) -> Result<Installed> {
         .iter()
         .find(|version| version.id == instance.version)
         .ok_or_else(|| Error::UnknownVersion(instance.version.clone()))?;
-    let last = Mutex::new((Instant::now() - Duration::from_secs(1), ""));
+    let send = reporter(app, &instance.id);
     let report = |stage: Stage, progress: Progress| {
         let stage = match stage {
             Stage::Java => "java",
@@ -233,22 +278,7 @@ async fn prepare(app: &AppHandle, instance: &Instance) -> Result<Installed> {
             Stage::Loader => "loader",
             Stage::Assets => "assets",
         };
-        let mut last = last.lock().unwrap();
-        let finished = progress.done_files == progress.total_files;
-        if last.0.elapsed() < Duration::from_millis(100) && last.1 == stage && !finished {
-            return;
-        }
-        *last = (Instant::now(), stage);
-        let _ = app.emit(
-            "progress",
-            ProgressEvent {
-                id: &instance.id,
-                stage,
-                done: progress.done_files,
-                total: progress.total_files,
-                bytes: progress.done_bytes,
-            },
-        );
+        send(stage, progress);
     };
     install(
         &state.downloader,

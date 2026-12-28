@@ -3,10 +3,12 @@ use std::{collections::HashMap, process::Command};
 use launcher_core::{
     accounts::AccountList,
     config::GameConfig,
+    content::State as ContentState,
     files,
     install::manifest,
     instances::Instance,
     loaders::{self, Kind, Loader, LoaderVersion},
+    modrinth::{ProjectType, SearchPage, Target},
     settings::Theme,
     version::Manifest,
 };
@@ -15,7 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
     AppState, STARTED,
-    games::{self, Status},
+    games::{self, Reservation, Status},
 };
 
 type Reply<T> = Result<T, String>;
@@ -113,25 +115,130 @@ pub fn update_instance(
     memory_mb: Option<u32>,
     jvm_args: Vec<String>,
 ) -> Reply<()> {
+    let _reservation = reserve(&app, &id)?;
     let mut instance = state.instances.get(&id).map_err(text)?;
     instance.name = name.trim().to_owned();
     instance.memory_mb = memory_mb;
     instance.jvm_args = jvm_args;
-    state.instances.save(&instance).map_err(text)?;
-    games::changed(&app);
-    Ok(())
+    state.instances.save(&instance).map_err(text)
 }
 
-fn ensure_idle(state: &AppState, id: &str) -> Reply<()> {
-    if state.games.is_active(id) {
-        return Err("feche o jogo antes de fazer isso".to_owned());
-    }
-    Ok(())
+fn reserve(app: &AppHandle, id: &str) -> Reply<Reservation> {
+    Reservation::new(app, id).ok_or_else(|| "feche o jogo antes de fazer isso".to_owned())
+}
+
+/// Busca no Modrinth, limitada ao que serve na instância, se houver uma.
+#[tauri::command]
+pub async fn search(
+    state: State<'_, AppState>,
+    query: String,
+    kind: ProjectType,
+    instance: Option<String>,
+    offset: u32,
+) -> Reply<SearchPage> {
+    let target = match instance {
+        Some(id) => {
+            let instance = state.instances.get(&id).map_err(text)?;
+            Some(Target {
+                minecraft: instance.version,
+                loader: instance.loader,
+            })
+        }
+        None => None,
+    };
+    state
+        .content
+        .api()
+        .search(&query, kind, target.as_ref(), offset)
+        .await
+        .map_err(text)
+}
+
+#[derive(Serialize)]
+pub struct InstanceContent {
+    #[serde(flatten)]
+    state: ContentState,
+    can_undo: bool,
+}
+
+#[tauri::command]
+pub fn content(state: State<'_, AppState>, id: String) -> Reply<InstanceContent> {
+    Ok(InstanceContent {
+        state: state.content.state(&id).map_err(text)?,
+        can_undo: state.content.can_undo(&id).map_err(text)?,
+    })
+}
+
+#[tauri::command]
+pub async fn add_content(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    project: String,
+) -> Reply<()> {
+    let _reservation = reserve(&app, &id)?;
+    let send = games::reporter(&app, &id);
+    state
+        .content
+        .add(&id, &project, &|p| send("content", p))
+        .await
+        .map_err(text)
+}
+
+#[tauri::command]
+pub async fn remove_content(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    path: String,
+) -> Reply<()> {
+    let _reservation = reserve(&app, &id)?;
+    state.content.remove(&id, &path).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn update_content(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Reply<usize> {
+    let _reservation = reserve(&app, &id)?;
+    let send = games::reporter(&app, &id);
+    state
+        .content
+        .update(&id, &|p| send("content", p))
+        .await
+        .map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn undo_content(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<()> {
+    let _reservation = reserve(&app, &id)?;
+    state.content.undo(&id).map_err(text)
+}
+
+/// Cria uma instância com o modpack. O progresso usa o ID do projeto.
+#[tauri::command]
+pub async fn install_pack(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: String,
+    title: String,
+) -> Reply<String> {
+    let config = state.config().map_err(text)?;
+    let send = games::reporter(&app, &project);
+    let instance = state
+        .content
+        .create_from_pack(&project, None, &title, &config, &|p| send("content", p))
+        .await
+        .map_err(text)?;
+    games::changed(&app);
+    Ok(instance.id)
 }
 
 #[tauri::command(async)]
 pub fn duplicate_instance(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<String> {
-    ensure_idle(&state, &id)?;
+    let _reservation = reserve(&app, &id)?;
     let copy = state.instances.duplicate(&id).map_err(text)?;
     games::changed(&app);
     Ok(copy.id)
@@ -139,7 +246,7 @@ pub fn duplicate_instance(app: AppHandle, state: State<'_, AppState>, id: String
 
 #[tauri::command(async)]
 pub fn delete_instance(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<()> {
-    ensure_idle(&state, &id)?;
+    let _reservation = reserve(&app, &id)?;
     state.instances.delete(&id).map_err(text)?;
     games::changed(&app);
     Ok(())

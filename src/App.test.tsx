@@ -25,10 +25,19 @@ const instance: api.Instance = {
   id: "mundo",
   name: "Mundo",
   version: "1.8.9",
+  loader: { kind: "forge", version: "11" },
   memory_mb: null,
   jvm_args: [],
   last_played: null,
   new: true,
+};
+const hit: api.Hit = {
+  project_id: "p1",
+  title: "Projeto",
+  description: "Descrição",
+  author: "Autor",
+  downloads: 1500,
+  icon_url: null,
 };
 const snapshot: api.Snapshot = {
   tiling: false,
@@ -56,6 +65,10 @@ beforeEach(() => {
   vi.mocked(api.saveConfig).mockResolvedValue();
   vi.mocked(api.deleteInstance).mockResolvedValue();
   vi.mocked(api.readLog).mockResolvedValue([]);
+  vi.mocked(api.readContent).mockResolvedValue({ pack: null, items: [], can_undo: false });
+  vi.mocked(api.search).mockResolvedValue({ hits: [hit], total_hits: 1 });
+  vi.mocked(api.addContent).mockResolvedValue();
+  vi.mocked(api.installPack).mockResolvedValue("mundo");
 });
 afterEach(() => {
   cleanup();
@@ -130,6 +143,25 @@ test("não deixa jogar sem conta", async () => {
   render(<App />);
   const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Jogar" });
   expect(button.disabled).toBe(true);
+});
+
+test("instala um mod na instância escolhida", async () => {
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Mundo/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Adicionar" }));
+  await vi.waitFor(() => expect(api.search).toHaveBeenCalledWith("", "mod", "mundo", 0));
+  fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
+  expect(api.addContent).toHaveBeenCalledWith("mundo", "p1");
+});
+
+test("um modpack vira uma instância nova", async () => {
+  render(<App />);
+  await screen.findByText("Nenhuma instância");
+  go("Mods e modpacks");
+  await vi.waitFor(() => expect(api.search).toHaveBeenCalledWith("", "modpack", null, 0));
+  fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
+  expect(api.installPack).toHaveBeenCalledWith("p1", "Projeto");
 });
 
 test("traduz teclas e botões para os nomes do jogo", () => {

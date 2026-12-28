@@ -95,7 +95,8 @@ impl GameConfig {
             None => lines.push((key.to_owned(), value)),
         };
 
-        if let (true, Some(version)) = (current.is_empty(), format.data_version) {
+        let versioned = current.lines().any(|line| line.starts_with("version:"));
+        if let (false, Some(version)) = (versioned, format.data_version) {
             set("version", version.to_string());
         }
         if let Some(language) = &self.language {

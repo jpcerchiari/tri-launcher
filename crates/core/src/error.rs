@@ -38,6 +38,12 @@ pub enum Error {
     MissingXrandr,
     #[error("a instalação do loader falhou em {step}: {details}")]
     LoaderInstall { step: String, details: String },
+    #[error("{0} não tem uma versão para este Minecraft e este loader")]
+    NoCompatibleVersion(String),
+    #[error("esta instância precisa de um loader (Fabric, NeoForge…) para usar mods")]
+    NeedsLoader,
+    #[error("o modpack pede {0} de um site não permitido")]
+    ForbiddenSource(String),
     #[error("a instância não existe mais")]
     UnknownInstance,
     #[error("dê um nome à instância")]
