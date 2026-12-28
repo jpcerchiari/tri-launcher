@@ -21,6 +21,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{
     AppState, STARTED,
     games::{self, Reservation, Status},
+    updates::{self, Update, Updates},
 };
 
 type Reply<T> = Result<T, String>;
@@ -46,10 +47,14 @@ pub struct Snapshot {
     instances: Vec<Instance>,
     status: HashMap<String, Status>,
     errors: HashMap<String, String>,
+    version: &'static str,
+    /// Builds locais não se atualizam.
+    can_update: bool,
+    update: Update,
 }
 
 #[tauri::command]
-pub fn snapshot(state: State<'_, AppState>) -> Reply<Snapshot> {
+pub fn snapshot(state: State<'_, AppState>, updates: State<'_, Updates>) -> Reply<Snapshot> {
     let accounts = state.accounts.list().map_err(text)?;
     let settings = state.settings.lock().unwrap().clone();
     Ok(Snapshot {
@@ -66,6 +71,9 @@ pub fn snapshot(state: State<'_, AppState>) -> Reply<Snapshot> {
         instances: state.instances.list().map_err(text)?,
         status: state.games.status(),
         errors: state.last_errors.lock().unwrap().clone(),
+        version: env!("CARGO_PKG_VERSION"),
+        can_update: updates::enabled(),
+        update: updates.state(),
     })
 }
 
@@ -478,4 +486,28 @@ mod tests {
         assert!(!is_tiling("GNOME"));
         assert!(!is_tiling(""));
     }
+}
+
+/// Procura uma versão nova agora e a instala.
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> Reply<()> {
+    updates::check(&app).await.map_err(text)
+}
+
+/// Reabre o launcher, já na versão nova.
+#[tauri::command]
+pub fn restart(app: AppHandle, state: State<'_, AppState>) -> Reply<()> {
+    if !state.games.status().is_empty() {
+        return Err("espere o jogo ou a instalação terminar para reiniciar".into());
+    }
+    app.request_restart();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn open_release(updates: State<'_, Updates>) -> Reply<()> {
+    if let Update::Available { page, .. } = updates.state() {
+        Command::new("xdg-open").arg(page).spawn().map_err(text)?;
+    }
+    Ok(())
 }

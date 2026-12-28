@@ -1,8 +1,9 @@
-import { type Snapshot, type Theme, saveSounds } from "../api";
+import { useState } from "react";
+import { type Snapshot, type Theme, checkUpdate, openRelease, restart, saveSounds } from "../api";
 import { Hero } from "../Hero";
 import { Scene } from "../Scene";
 import { sections } from "../scene";
-import { Choice } from "../ui";
+import { Button, Choice } from "../ui";
 import type { Run } from "../useLauncher";
 import { playSound } from "../sounds";
 import { Accounts } from "./Accounts";
@@ -47,6 +48,64 @@ function Preview({ theme }: { theme: Theme }) {
   );
 }
 
+function Version({ data, run }: { data: Snapshot; run: Run }) {
+  const { update } = data;
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const text = {
+    none: !data.can_update
+      ? "Este build não se atualiza sozinho"
+      : checked
+        ? "Você já está na versão mais nova"
+        : "Versões novas são instaladas sozinhas",
+    downloading: "version" in update ? `Baixando a versão ${update.version}` : "",
+    ready: "version" in update ? `Versão ${update.version} instalada, falta reiniciar` : "",
+    available:
+      "version" in update
+        ? `A versão ${update.version} saiu, mas o launcher está em uma pasta que você não pode alterar`
+        : "",
+  }[update.state];
+  return (
+    <section className="mb-9">
+      <h2 className="mb-3 text-[17px]">Versão</h2>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-card p-4">
+        <div>
+          <p className="display text-[22px]">{data.version}</p>
+          <p role="status" className="text-[13px] text-muted">
+            {text}
+          </p>
+        </div>
+        {update.state === "ready" ? (
+          <Button
+            variant="primary"
+            disabled={Object.keys(data.status).length > 0}
+            onClick={() => void run(restart())}
+          >
+            Reiniciar agora
+          </Button>
+        ) : update.state === "available" ? (
+          <Button variant="primary" onClick={() => void run(openRelease())}>
+            Abrir página de download
+          </Button>
+        ) : (
+          data.can_update && (
+            <Button
+              disabled={checking || update.state === "downloading"}
+              onClick={async () => {
+                setChecking(true);
+                setChecked((await run(checkUpdate().then(() => true))) ?? false);
+                setChecking(false);
+              }}
+            >
+              {checking ? "Procurando…" : "Procurar atualização"}
+            </Button>
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function Preferences(props: {
   data: Snapshot;
   run: Run;
@@ -81,6 +140,7 @@ export function Preferences(props: {
             ))}
           </div>
         </section>
+        <Version data={props.data} run={props.run} />
         <div className="grid items-start gap-x-4 gap-y-9 md:grid-cols-2">
           <section>
             <h2 className="mb-3 text-[17px]">Sons</h2>

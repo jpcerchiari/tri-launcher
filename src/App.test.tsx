@@ -59,6 +59,9 @@ const snapshot: api.Snapshot = {
   instances: [],
   status: {},
   errors: {},
+  version: "0.2.0",
+  can_update: true,
+  update: { state: "none" },
 };
 
 beforeAll(() => {
@@ -283,6 +286,33 @@ test("importa pacotes de Bedrock", async () => {
   go("Bedrock");
   fireEvent.click(await screen.findByRole("button", { name: "Importar arquivos…" }));
   expect(await screen.findByText("Pacote X")).toBeTruthy();
+});
+
+test("oferece reiniciar quando a atualização está pronta e nada está aberto", async () => {
+  const update = { state: "ready" as const, version: "0.3.0" };
+  vi.mocked(api.restart).mockResolvedValue();
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, update });
+  const { unmount } = render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Reiniciar para atualizar" }));
+  expect(api.restart).toHaveBeenCalled();
+  unmount();
+
+  const status = { mundo: "running" as const };
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, update, status });
+  render(<App />);
+  const button = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "Reiniciar para atualizar",
+  });
+  expect(button.disabled).toBe(true);
+});
+
+test("procura atualização pelos ajustes", async () => {
+  vi.mocked(api.checkUpdate).mockResolvedValue();
+  render(<App />);
+  await screen.findByText("Nenhuma instância");
+  go("Ajustes");
+  fireEvent.click(await screen.findByRole("button", { name: "Procurar atualização" }));
+  expect(await screen.findByText("Você já está na versão mais nova")).toBeTruthy();
 });
 
 test("traduz teclas e botões para os nomes do jogo", () => {

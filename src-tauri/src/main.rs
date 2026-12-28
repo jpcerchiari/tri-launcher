@@ -1,6 +1,7 @@
 mod commands;
 mod games;
 mod tray;
+mod updates;
 mod window;
 
 use std::{
@@ -83,6 +84,12 @@ fn adopt_old_name(dir: &Path) {
 fn main() {
     STARTED.get_or_init(Instant::now);
 
+    // A versão antiga pergunta isto à nova antes de se trocar por ela.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+
     // Sem o renderizador DMABUF, que quase dobra a RAM do launcher e causa
     // janelas em branco em algumas GPUs, não dá para usar `backdrop-filter`.
     // Sem o JIT, a interface abre no mesmo tempo com uns 20 MB a menos.
@@ -133,6 +140,9 @@ fn main() {
             commands::remove_account,
             commands::read_skin,
             commands::ui_ready,
+            commands::check_update,
+            commands::restart,
+            commands::open_release,
         ])
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
@@ -168,7 +178,9 @@ fn main() {
                 login: Mutex::new(None),
                 last_errors: Mutex::new(HashMap::new()),
             });
+            app.manage(updates::Updates::new()?);
             window::show(app.handle())?;
+            updates::start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

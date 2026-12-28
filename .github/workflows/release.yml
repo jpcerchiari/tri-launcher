@@ -1,10 +1,16 @@
 name: Release
 
-# Builds oficiais: uma tag vX.Y.Z publica um release; o disparo manual só gera o artefato.
+# Builds oficiais. Uma tag vX.Y.Z, ou o disparo manual com "publicar", publica um
+# release, que os launchers instalados baixam sozinhos. Sem isso, só gera o artefato.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: Publicar como release (chega a todos os usuários)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -15,11 +21,19 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-      - name: Confere se a tag bate com a versão
-        if: github.ref_type == 'tag'
+      - name: Confere a versão
+        if: github.ref_type == 'tag' || inputs.publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          test "$GITHUB_REF_NAME" = "v$version"
+          tag="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::$tag já existe; suba a versão no Cargo.toml"
+            exit 1
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
       - name: Dependências do sistema
         run: |
           sudo apt-get update
@@ -27,6 +41,7 @@ jobs:
       - name: Build
         env:
           TRI_CLIENT_ID: ${{ vars.TRI_CLIENT_ID }}
+          TRI_UPDATES: https://api.github.com/repos/${{ github.repository }}/releases/latest
         run: |
           npm ci
           npm run tauri build -- --no-bundle -- --locked
@@ -42,7 +57,7 @@ jobs:
           name: tri-launcher-linux-x86_64
           path: tri-launcher-linux-x86_64.tar.gz*
       - name: Publica o release
-        if: github.ref_type == 'tag'
+        if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes tri-launcher-linux-x86_64.tar.gz*
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --generate-notes tri-launcher-linux-x86_64.tar.gz*

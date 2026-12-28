@@ -159,7 +159,7 @@ export function App() {
               />
             </div>
           )}
-          <TitleBar tiling={data?.tiling ?? true} />
+          <TitleBar data={data} run={run} />
           <div className="relative flex min-h-0 flex-1">
             <nav
               aria-label="Seções"

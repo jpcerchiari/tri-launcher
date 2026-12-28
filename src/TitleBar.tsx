@@ -1,6 +1,8 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { ReactNode } from "react";
+import { type Snapshot, openRelease, restart } from "./api";
 import { closeIcon, logo, maximizeIcon, minimizeIcon } from "./icons";
+import type { Run } from "./useLauncher";
 
 function WindowButton(props: { label: string; onClick: () => void; children: ReactNode }) {
   return (
@@ -15,7 +17,27 @@ function WindowButton(props: { label: string; onClick: () => void; children: Rea
   );
 }
 
-export function TitleBar({ tiling }: { tiling: boolean }) {
+/** Aviso de versão nova; some quando não há o que fazer. */
+function UpdateButton({ data, run }: { data: Snapshot; run: Run }) {
+  const { update } = data;
+  if (update.state !== "ready" && update.state !== "available") return null;
+  const ready = update.state === "ready";
+  const busy = ready && Object.keys(data.status).length > 0;
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      title={busy ? "Espere o jogo ou a instalação terminar" : `Versão ${update.version}`}
+      onClick={() => void run(ready ? restart() : openRelease())}
+      className="mr-2 h-7 rounded-md bg-accent px-3 text-xs font-bold text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
+    >
+      {ready ? "Reiniciar para atualizar" : `Baixar a versão ${update.version}`}
+    </button>
+  );
+}
+
+export function TitleBar({ data, run }: { data: Snapshot | null; run: Run }) {
+  const tiling = data?.tiling ?? true;
   return (
     <header
       data-tauri-drag-region
@@ -25,7 +47,8 @@ export function TitleBar({ tiling }: { tiling: boolean }) {
         {logo}
         Tri Launcher
       </span>
-      <div className="flex gap-0.5">
+      <div className="flex items-center gap-0.5">
+        {data && <UpdateButton data={data} run={run} />}
         {!tiling && (
           <>
             <WindowButton label="Minimizar" onClick={() => void getCurrentWindow().minimize()}>

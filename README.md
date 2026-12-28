@@ -19,6 +19,21 @@ installs mods and modpacks from Modrinth.
 
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
 
+## Instalar
+
+Baixe o `.tar.gz` em [Releases](https://github.com/jpcerchiari/tri-launcher/releases). No Arch/Omarchy:
+
+```sh
+sudo pacman -S --needed webkit2gtk-4.1
+tar -xzf tri-launcher-linux-x86_64.tar.gz && cd tri-launcher-linux-x86_64
+install -Dm755 tri-launcher ~/.local/bin/tri-launcher
+install -Dm644 tri-launcher.desktop -t ~/.local/share/applications
+install -Dm644 icon.svg ~/.local/share/icons/hicolor/scalable/apps/tri-launcher.svg
+```
+
+O launcher procura versões novas ao abrir e a cada 6 horas, e as instala sozinho. Isso só funciona
+em uma pasta sua, como `~/.local/bin`; em `/usr/bin`, ele só avisa.
+
 ## Desenvolvimento
 
 No Arch/Omarchy:
@@ -44,7 +59,9 @@ npm run tauri dev
 
 ## Builds oficiais
 
-Saem só pelo GitHub Actions. Uma tag `vX.Y.Z`, igual à versão do `Cargo.toml`, publica um release.
+Saem só pelo GitHub Actions. Para lançar uma versão, suba o número no `Cargo.toml` e rode o
+workflow Release com "publicar" marcado (ou envie a tag `vX.Y.Z`). Os launchers instalados se
+atualizam sozinhos.
 
 ## Créditos
 

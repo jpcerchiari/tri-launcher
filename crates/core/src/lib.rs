@@ -19,6 +19,7 @@ pub mod paths;
 pub mod runtime;
 pub mod settings;
 pub mod skins;
+pub mod update;
 pub mod version;
 
 pub use error::{Error, Result};

@@ -113,7 +113,16 @@ export interface Snapshot {
   instances: Instance[];
   status: Record<string, Status>;
   errors: Record<string, string>;
+  version: string;
+  can_update: boolean;
+  update: Update;
 }
+
+/** Atualização do launcher. Em `ready`, basta reiniciar. */
+export type Update =
+  | { state: "none" }
+  | { state: "downloading" | "ready"; version: string }
+  | { state: "available"; version: string; page: string };
 
 export interface Progress {
   id: string;
@@ -186,4 +195,7 @@ export const setActiveAccount = (uuid: string) => invoke<void>("set_active_accou
 export const readSkin = (uuid: string, refresh: boolean) =>
   invoke<Skin | null>("read_skin", { uuid, refresh });
 export const removeAccount = (uuid: string) => invoke<void>("remove_account", { uuid });
+export const checkUpdate = () => invoke<void>("check_update");
+export const restart = () => invoke<void>("restart");
+export const openRelease = () => invoke<void>("open_release");
 export const uiReady = () => invoke<void>("ui_ready");

@@ -46,6 +46,8 @@ pub enum Error {
     ForbiddenSource(String),
     #[error("{0}")]
     BedrockSetup(&'static str),
+    #[error("{0}")]
+    Update(&'static str),
     #[error("o arquivo não tem nenhum pacote ou mundo de Bedrock")]
     NotBedrockContent,
     #[error("o conteúdo do arquivo é grande demais")]

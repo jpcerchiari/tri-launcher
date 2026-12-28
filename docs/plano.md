@@ -40,6 +40,7 @@ O login precisa de um app registrado no Azure e liberado para a API do Minecraft
 - **O motor padrão do Bedrock é o [BedrockOnLinux](https://github.com/Wyze3306/BedrockOnLinux) (MIT)**, que baixa o jogo da Microsoft com a conta do dono. O launcher o baixa na versão fixada em `bedrock_engine.rs`, confere o SHA-256 da lista do mesmo release e o usa pela linha de comando, em uma pasta própria. A lista vem do mesmo lugar que o arquivo, então pega download corrompido, não um release adulterado. O motor é trocável por umu ou outro launcher.
 - **Paisagens e boneco são desenhados em canvas 2D**, sem WebGL nem arquivos da Mojang. O boneco só gera quadros enquanto algo se move.
 - **Skin e capa vêm do perfil público** (`sessionserver.mojang.com`) e ficam guardadas em `skins/` para abrir na hora e sem internet.
+- **O launcher se atualiza pelo release mais novo do GitHub.** Confere o SHA-256 que o GitHub informa, roda `--version` no executável novo para saber se ele abre neste sistema e só então troca o arquivo. Não há assinatura própria: quem controlar a conta do GitHub controla as atualizações. Só builds oficiais recebem o endereço (`TRI_UPDATES`), então um build local nunca é trocado.
 
 ## Teste sem conta
 

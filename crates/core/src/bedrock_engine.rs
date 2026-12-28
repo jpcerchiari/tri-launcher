@@ -163,7 +163,7 @@ fn checksum(list: &str, name: &str) -> Option<String> {
     })
 }
 
-fn sha256_of(path: &Path) -> Result<String> {
+pub(crate) fn sha256_of(path: &Path) -> Result<String> {
     let mut file = fs::File::open(path).at(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; 64 * 1024];
