@@ -41,6 +41,9 @@ const hit: api.Hit = {
   downloads: 1500,
   icon_url: null,
   color: null,
+  featured_gallery: null,
+  gallery: [],
+  display_categories: [],
 };
 const snapshot: api.Snapshot = {
   tiling: false,
@@ -86,7 +89,7 @@ const go = (name: string) => fireEvent.click(screen.getByRole("button", { name }
 
 test("troca e salva o tema, e avisa quando não consegue", async () => {
   render(<App />);
-  go("Preferências");
+  go("Ajustes");
   fireEvent.click(await screen.findByRole("radio", { name: "Claro" }));
   expect(document.documentElement.dataset.theme).toBe("light");
   expect(api.saveTheme).toHaveBeenCalledWith("light");
@@ -129,7 +132,8 @@ test("Esc cancela a escolha da tecla", async () => {
 test("não perde a config ao trocar de página antes de salvar", async () => {
   render(<App />);
   go("Config universal");
-  fireEvent.change(await screen.findByLabelText("Campo de visão"), { target: { value: "90" } });
+  fireEvent.click(await screen.findByRole("tab", { name: "Vídeo" }));
+  fireEvent.change(screen.getByLabelText("Campo de visão"), { target: { value: "90" } });
   go("Instâncias");
   expect(api.saveConfig).toHaveBeenCalledWith({ ...config, fov: 90 });
 });
@@ -138,6 +142,7 @@ test("só exclui a instância depois de confirmar", async () => {
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Ajustes" }));
   go("Excluir");
   expect(api.deleteInstance).not.toHaveBeenCalled();
   const buttons = screen.getAllByRole("button", { name: "Excluir" });
@@ -188,16 +193,47 @@ test("instala um mod na instância escolhida", async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
   fireEvent.click(await screen.findByRole("button", { name: "Adicionar" }));
-  await vi.waitFor(() => expect(api.search).toHaveBeenCalledWith("", "mod", "mundo", 0));
+  await vi.waitFor(() => expect(api.search).toHaveBeenCalledWith("", "mod", "mundo", null, 0));
   fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
   expect(api.addContent).toHaveBeenCalledWith("mundo", "p1");
+});
+
+test("filtra a busca por categoria", async () => {
+  render(<App />);
+  await screen.findByText("Nenhuma instância");
+  go("Mods e modpacks");
+  fireEvent.click(await screen.findByRole("button", { name: "Magia" }));
+  await vi.waitFor(() =>
+    expect(api.search).toHaveBeenLastCalledWith("", "modpack", null, "magic", 0),
+  );
+});
+
+test("mostra o nome que o Modrinth dá aos mods de um modpack", async () => {
+  const item = {
+    kind: "mod" as const,
+    title: "sodium-fabric-0.6",
+    path: "mods/sodium-fabric-0.6.jar",
+    sha1: "abc",
+    project: null,
+    version_number: "",
+    dependency: false,
+    from_pack: true,
+  };
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  vi.mocked(api.readContent).mockResolvedValue({ pack: null, items: [item], can_undo: false });
+  vi.mocked(api.contentDetails).mockResolvedValue({
+    abc: { title: "Sodium", description: "", icon_url: null },
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
+  expect(await screen.findByRole("button", { name: "Remover Sodium" })).toBeTruthy();
 });
 
 test("um modpack vira uma instância nova", async () => {
   render(<App />);
   await screen.findByText("Nenhuma instância");
   go("Mods e modpacks");
-  await vi.waitFor(() => expect(api.search).toHaveBeenCalledWith("", "modpack", null, 0));
+  await vi.waitFor(() => expect(api.search).toHaveBeenCalledWith("", "modpack", null, null, 0));
   fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
   expect(api.installPack).toHaveBeenCalledWith("p1", "Projeto");
 });
@@ -245,7 +281,7 @@ test("importa pacotes de Bedrock", async () => {
   render(<App />);
   await screen.findByText("Nenhuma instância");
   go("Bedrock");
-  fireEvent.click(await screen.findByRole("button", { name: "Escolher…" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Importar arquivos…" }));
   expect(await screen.findByText("Pacote X")).toBeTruthy();
 });
 

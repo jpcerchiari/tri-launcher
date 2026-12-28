@@ -131,6 +131,14 @@ export const biomes = {
 
 export type BiomeName = keyof typeof biomes;
 
+/** Cenário das seções que não são de uma instância. */
+export const sections = {
+  mods: "pantano",
+  config: "deserto",
+  bedrock: "cerejeira",
+  preferences: "neve",
+} satisfies Record<string, BiomeName>;
+
 export function hash(text: string) {
   let value = 2166136261;
   for (const char of text) value = Math.imul(value ^ char.codePointAt(0)!, 16777619);

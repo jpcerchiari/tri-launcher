@@ -8,14 +8,20 @@ export function Hero(props: {
   seed: string;
   title: string;
   detail: ReactNode;
-  children: ReactNode;
+  size?: "short" | "tall";
+  children?: ReactNode;
 }) {
+  const height = { short: "min-h-56", tall: "min-h-[26rem]" };
   return (
-    <section className="on-dark relative -mx-8 -mt-8 mb-8 flex min-h-84 flex-col justify-end overflow-hidden px-8 pb-7">
+    <section
+      className={`on-dark relative -mx-8 -mt-8 mb-8 flex flex-col justify-end overflow-hidden px-8 pt-10 pb-7 ${props.size ? height[props.size] : "min-h-84"}`}
+    >
       <Backdrop biome={props.biome} seed={props.seed} tile={22} />
-      <div className="absolute inset-0 bg-linear-to-t from-[#07090c]/95 via-[#07090c]/35 to-transparent" />
+      <div className="absolute inset-0 bg-linear-to-t from-[#0c0e12] via-[#0c0e12]/40 to-transparent" />
       <HeroText title={props.title} detail={props.detail} />
-      <div className="relative mt-6 flex flex-wrap items-center gap-3">{props.children}</div>
+      {props.children && (
+        <div className="relative mt-6 flex flex-wrap items-center gap-3">{props.children}</div>
+      )}
     </section>
   );
 }

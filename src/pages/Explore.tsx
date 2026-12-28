@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type Hit,
   type Progress,
@@ -9,8 +9,11 @@ import {
   readContent,
   search,
 } from "../api";
-import { biomeOf, biomes } from "../scene";
-import { Button, inputClass } from "../ui";
+import { Hero } from "../Hero";
+import { Scene } from "../Scene";
+import { categories, categoryLabels } from "../categories";
+import { biomeOf, biomes, sections } from "../scene";
+import { Button, Tabs } from "../ui";
 import type { Run } from "../useLauncher";
 
 const tabs: { value: ProjectType; label: string }[] = [
@@ -37,6 +40,97 @@ function projectColor({ color, project_id }: Hit) {
   return `hsl(${Math.round(turn * 60)} 80% 60%)`;
 }
 
+/** Só as versões reduzidas que o Modrinth gera; as originais pesariam na RAM. */
+function coverOf({ featured_gallery, gallery }: Hit) {
+  return [featured_gallery, ...gallery].find((url) => url?.endsWith("_350.webp"));
+}
+
+function Cover({ hit, className }: { hit: Hit; className: string }) {
+  const url = coverOf(hit);
+  return url ? (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className={`absolute object-cover ${className}`}
+    />
+  ) : (
+    <div className={`absolute ${className}`}>
+      <Scene biome={biomeOf(hit.project_id)} seed={hit.project_id} tile={14} />
+    </div>
+  );
+}
+
+function Icon({ hit, className }: { hit: Hit; className: string }) {
+  return hit.icon_url ? (
+    <img
+      src={hit.icon_url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className={`shrink-0 bg-hover object-cover ${className}`}
+    />
+  ) : (
+    <span
+      className={`display grid shrink-0 place-items-center bg-(--project) text-2xl text-ink ${className}`}
+    >
+      {hit.title.charAt(0)}
+    </span>
+  );
+}
+
+/** Primeiro resultado, em uma faixa inteira. */
+function Featured({ hit, children }: { hit: Hit; children: ReactNode }) {
+  return (
+    <li
+      style={{ "--project": projectColor(hit) } as CSSProperties}
+      className="on-dark relative col-span-full flex min-h-60 items-end overflow-hidden rounded-xl border border-line bg-[#0c0e12] p-6 text-white transition-colors hover:border-(--project)"
+    >
+      <Cover hit={hit} className="top-0 right-0 h-full w-full sm:w-[62%]" />
+      <div className="absolute inset-0 bg-linear-to-r from-[#0c0e12] via-[#0c0e12]/80 to-[#0c0e12]/10 sm:via-[#0c0e12] sm:via-38%" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_0_100%,color-mix(in_srgb,var(--project)_40%,transparent),transparent_50%)]" />
+      <div className="relative max-w-md">
+        <Icon hit={hit} className="mb-3 size-14 rounded-lg" />
+        <p className="display text-[28px] leading-tight text-balance">{hit.title}</p>
+        <p className="mt-1.5 line-clamp-2 text-[14px] text-white/80">{hit.description}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          {children}
+          <span className="text-[13px] text-white/75 tabular-nums">
+            {compact.format(hit.downloads)} downloads
+          </span>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function Card({ hit, children }: { hit: Hit; children: ReactNode }) {
+  const tags = categoryLabels(hit.display_categories).slice(0, 2);
+  return (
+    <li
+      style={{ "--project": projectColor(hit) } as CSSProperties}
+      className="relative flex h-76 flex-col overflow-hidden rounded-xl border border-line bg-card transition-[border-color,translate] duration-150 [contain-intrinsic-size:auto_19rem] [content-visibility:auto] hover:-translate-y-0.5 hover:border-(--project)"
+    >
+      <div className="relative h-32 shrink-0 overflow-hidden bg-(--project)">
+        <Cover hit={hit} className="inset-0 size-full" />
+      </div>
+      <Icon hit={hit} className="relative -mt-8 ml-4 size-14 rounded-lg border-3 border-card" />
+      <div className="min-h-0 flex-1 px-4 pt-2">
+        <p className="truncate text-[15px] font-bold">{hit.title}</p>
+        <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-muted">{hit.description}</p>
+      </div>
+      <div className="flex items-center justify-between gap-3 px-4 pb-4">
+        <div className="min-w-0 text-xs text-muted">
+          <p className="truncate font-medium">{tags.join(", ") || hit.author}</p>
+          <p className="truncate tabular-nums">{compact.format(hit.downloads)} downloads</p>
+        </div>
+        {children}
+      </div>
+    </li>
+  );
+}
+
 export function Explore(props: {
   data: Snapshot;
   progress: Record<string, Progress>;
@@ -49,6 +143,7 @@ export function Explore(props: {
   const { data, run } = props;
   const [kind, setKind] = useState<ProjectType>(props.targetId ? "mod" : "modpack");
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string | null>(null);
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [total, setTotal] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
@@ -65,7 +160,7 @@ export function Explore(props: {
 
   const load = (offset: number) => {
     const mine = ++request.current;
-    search(query, kind, target, offset).then(
+    search(query, kind, target, category, offset).then(
       (page) => {
         // Uma busca mais nova pode ter terminado antes.
         if (mine !== request.current) return;
@@ -81,7 +176,7 @@ export function Explore(props: {
     if (needsInstance) return;
     const timer = setTimeout(() => load(0), query ? 250 : 0);
     return () => clearTimeout(timer);
-  }, [query, kind, target, needsInstance]);
+  }, [query, kind, target, category, needsInstance]);
 
   const loadInstalled = () => {
     setInstalled(new Set());
@@ -118,41 +213,50 @@ export function Explore(props: {
       : "Instalando…";
   };
 
+  const change = (next: ProjectType) => {
+    setHits(null);
+    setCategory(null);
+    setKind(next);
+  };
+  const button = (hit: Hit, big: boolean) => (
+    <Button
+      variant={big ? "primary" : "plain"}
+      aria-label={`${status(hit)} ${hit.title}`}
+      disabled={installing !== null || installed.has(hit.project_id)}
+      onClick={() => void install(hit)}
+      className={`tabular-nums ${big ? "h-11 px-7 text-[15px]" : ""}`}
+    >
+      {status(hit)}
+    </Button>
+  );
+  const featured = !query && hits?.[0] && coverOf(hits[0]) ? hits[0] : null;
+
   return (
-    <div className="mx-auto max-w-5xl pb-6">
-      <h1 className="mb-4 text-4xl">Mods e modpacks</h1>
-      <div
-        className="mb-4 flex flex-wrap gap-2"
-        role="tablist"
-        aria-label="Tipo de conteúdo"
-        onKeyDown={(event) => {
-          const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-          if (!step) return;
-          event.preventDefault();
-          const index = tabs.findIndex(({ value }) => value === kind);
-          const next = (index + step + tabs.length) % tabs.length;
-          setHits(null);
-          setKind(tabs[next]!.value);
-          event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
-        }}
+    <div className="pb-6">
+      <Hero
+        size="short"
+        biome={sections.mods}
+        seed="mods"
+        title="Mods e modpacks"
+        detail={
+          target
+            ? "O que combina com a versão da sua instância, com as dependências junto."
+            : "Cada modpack vira uma instância nova, pronta para jogar."
+        }
       >
-        {tabs.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            tabIndex={kind === value ? 0 : -1}
-            aria-selected={kind === value}
-            onClick={() => {
-              setHits(null);
-              setKind(value);
-            }}
-            className="h-9 rounded-md px-4 text-[14px] font-semibold text-muted transition-colors hover:text-text aria-selected:bg-accent aria-selected:text-on-accent"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+        <Tabs label="Tipo de conteúdo" value={kind} tabs={tabs} onChange={change} />
+        {!needsInstance && (
+          <input
+            type="search"
+            autoFocus
+            aria-label="Buscar no Modrinth"
+            placeholder="Buscar no Modrinth"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="h-11 min-w-52 flex-1 rounded-lg border border-white/25 bg-[#07090c]/65 px-4 text-[14px] text-white placeholder:text-white/65"
+          />
+        )}
+      </Hero>
       {needsInstance ? (
         <p className="py-12 text-center text-sm text-balance text-muted">
           {kind === "mod"
@@ -160,19 +264,24 @@ export function Explore(props: {
             : "Crie uma instância para instalar este tipo de conteúdo."}
         </p>
       ) : (
-        <>
-          <div className="mb-4 flex flex-wrap gap-2">
-            <input
-              type="search"
-              autoFocus
-              aria-label="Buscar no Modrinth"
-              placeholder="Buscar no Modrinth"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className={`${inputClass} min-w-48 flex-1`}
-            />
+        <div className="mx-auto max-w-6xl">
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            {categories[kind].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={category === id}
+                onClick={() => {
+                  setHits(null);
+                  setCategory(category === id ? null : id);
+                }}
+                className="h-8 rounded-full border border-line bg-card px-3.5 text-[13px] font-medium transition-colors hover:border-muted aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
+              >
+                {label}
+              </button>
+            ))}
             {target && (
-              <label className="flex items-center gap-2 text-[13px] text-muted">
+              <label className="ml-auto flex items-center gap-2 text-[13px] text-muted">
                 Instalar em
                 <select
                   value={target}
@@ -196,58 +305,30 @@ export function Explore(props: {
           {hits?.length === 0 && (
             <p className="py-12 text-center text-sm text-muted">Nada encontrado.</p>
           )}
-          {!!hits?.length && (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-3">
-              {hits.map((hit) => (
-                <li
-                  key={hit.project_id}
-                  style={{ "--project": projectColor(hit) } as CSSProperties}
-                  className="flex h-38 flex-col justify-between rounded-lg border border-line bg-card bg-[radial-gradient(circle_at_0_0,color-mix(in_srgb,var(--project)_38%,transparent),transparent_62%)] p-4 transition-colors [contain-intrinsic-size:auto_9.5rem] [content-visibility:auto] hover:border-(--project)"
-                >
-                  <div className="flex gap-3.5">
-                    {hit.icon_url ? (
-                      <img
-                        src={hit.icon_url}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="size-16 shrink-0 rounded-md bg-hover object-cover"
-                      />
-                    ) : (
-                      <div className="display grid size-16 shrink-0 place-items-center rounded-md bg-(--project) text-2xl text-ink">
-                        {hit.title.charAt(0)}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-[15px] font-bold">{hit.title}</p>
-                      <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-muted">
-                        {hit.description}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="min-w-0 truncate text-xs text-muted tabular-nums">
-                      {compact.format(hit.downloads)} downloads
-                    </p>
-                    <Button
-                      aria-label={`${status(hit)} ${hit.title}`}
-                      disabled={installing !== null || installed.has(hit.project_id)}
-                      onClick={() => void install(hit)}
-                      className="h-8 tabular-nums"
-                    >
-                      {status(hit)}
-                    </Button>
-                  </div>
-                </li>
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(15.5rem,1fr))] gap-4">
+            {!hits &&
+              !failure &&
+              Array.from({ length: 6 }, (_, index) => (
+                <li key={index} aria-hidden="true" className="h-76 rounded-xl bg-hover/50" />
               ))}
-            </ul>
-          )}
+            {hits?.map((hit) =>
+              hit === featured ? (
+                <Featured key={hit.project_id} hit={hit}>
+                  {button(hit, true)}
+                </Featured>
+              ) : (
+                <Card key={hit.project_id} hit={hit}>
+                  {button(hit, false)}
+                </Card>
+              ),
+            )}
+          </ul>
           {hits && hits.length < total && (
-            <div className="mt-4 text-center">
+            <div className="mt-6 text-center">
               <Button onClick={() => load(hits.length)}>Carregar mais</Button>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

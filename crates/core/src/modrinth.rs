@@ -58,6 +58,26 @@ pub struct Hit {
     pub icon_url: Option<String>,
     /// Cor principal do projeto, em RGB.
     pub color: Option<u32>,
+    #[serde(default)]
+    pub featured_gallery: Option<String>,
+    #[serde(default)]
+    pub gallery: Vec<String>,
+    #[serde(default)]
+    pub display_categories: Vec<String>,
+}
+
+/// O que aparece de um projeto já instalado.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Details {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub icon_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct FileVersion {
+    project_id: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -151,9 +171,13 @@ impl Modrinth {
         query: &str,
         kind: ProjectType,
         target: Option<&Target>,
+        category: Option<&str>,
         offset: u32,
     ) -> Result<SearchPage> {
         let mut facets = vec![vec![format!("project_type:{}", kind.as_str())]];
+        if let Some(category) = category {
+            facets.push(vec![format!("categories:{category}")]);
+        }
         if let Some(target) = target {
             facets.push(vec![format!("versions:{}", target.minecraft)]);
             let loaders = target.loaders();
@@ -171,6 +195,44 @@ impl Modrinth {
             ],
         )
         .await
+    }
+
+    /// Projetos dos arquivos, pelo SHA-1. Os que não estão no Modrinth faltam.
+    pub async fn details(&self, hashes: &[String]) -> Result<HashMap<String, Details>> {
+        if hashes.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let files: HashMap<String, FileVersion> = self
+            .downloader
+            .client()
+            .post(format!("{API}/version_files"))
+            .json(&json!({ "hashes": hashes, "algorithm": "sha1" }))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        let ids: Vec<&str> = files
+            .values()
+            .map(|file| file.project_id.as_str())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let mut projects = HashMap::new();
+        // Os ids vão no endereço, que tem tamanho limitado.
+        for ids in ids.chunks(200) {
+            let page: Vec<Details> = self
+                .get("projects", &[("ids", json!(ids).to_string())])
+                .await?;
+            projects.extend(
+                page.into_iter()
+                    .map(|project| (project.id.clone(), project)),
+            );
+        }
+        Ok(files
+            .into_iter()
+            .filter_map(|(hash, file)| Some((hash, projects.get(&file.project_id)?.clone())))
+            .collect())
     }
 
     pub async fn version(&self, id: &str) -> Result<ProjectVersion> {

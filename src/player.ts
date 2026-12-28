@@ -58,6 +58,14 @@ function shades(image: Image2D) {
   });
 }
 
+/** Rosto da skin em 8x8, com o chapéu. */
+export function drawFace(context: CanvasRenderingContext2D, image: Image2D) {
+  const skin = modernize(image);
+  context.imageSmoothingEnabled = false;
+  context.clearRect(0, 0, 8, 8);
+  for (const x of [8, 40]) context.drawImage(skin, x, 8, 8, 8, 0, 0, 8, 8);
+}
+
 /** Skins antigas, de 64x32, não têm o lado esquerdo: ele é o direito espelhado. */
 function modernize(image: Image2D) {
   if (image.height >= image.width) return image;

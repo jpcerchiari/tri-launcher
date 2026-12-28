@@ -1,23 +1,23 @@
 import { useReducedMotion } from "motion/react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { type Skin, type Snapshot, readSkin } from "./api";
+import { type Skin, type Snapshot } from "./api";
 import { AccountsDialog } from "./pages/Accounts";
 import {
   type Model,
   type Pose,
   createModel,
+  drawFace,
   drawPlayer,
   headOffset,
   mysteryModel,
   plainModel,
 } from "./player";
+import { useSkin } from "./skins";
 import { Button } from "./ui";
 import type { Run } from "./useLauncher";
 
 /** Altura do canvas em pixels da skin; o boneco tem 32. */
 const HEIGHT = 37;
-const REFRESH_MS = 5 * 60_000;
-const recent = new Map<string, { skin: Skin; at: number }>();
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
 async function load(url: string) {
@@ -27,44 +27,55 @@ async function load(url: string) {
   return image;
 }
 
+/** Rosto do jogador, recortado da skin. */
+export function Face({ uuid }: { uuid: string }) {
+  const skin = useSkin(uuid)?.skin;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!skin) return;
+    let open = true;
+    load(skin).then(
+      (image) => {
+        const context = canvas.current?.getContext("2d");
+        if (open && context) drawFace(context, image);
+      },
+      () => {},
+    );
+    return () => {
+      open = false;
+    };
+  }, [skin]);
+  return (
+    <canvas
+      ref={canvas}
+      width={8}
+      height={8}
+      aria-hidden="true"
+      className="size-16 shrink-0 rounded-lg bg-hover [image-rendering:pixelated]"
+    />
+  );
+}
+
 async function modelOf({ skin, cape, slim }: Skin) {
   if (!skin) return plainModel();
   return createModel(await load(skin), cape ? await load(cape) : null, slim);
 }
 
-/** Primeiro a skin guardada, depois a atual. */
 function useModel(uuid: string | null) {
+  const skin = useSkin(uuid);
   const [loaded, setLoaded] = useState<{ uuid: string | null; model: Model } | null>(null);
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return;
+    if (!uuid) return setLoaded({ uuid, model: mysteryModel() });
+    if (!skin) return;
     let open = true;
-    const show = async (skin: Skin) => {
-      const model = await modelOf(skin);
-      if (open) setLoaded({ uuid, model });
-    };
-    const start = async () => {
-      if (!uuid) return setLoaded({ uuid, model: mysteryModel() });
-      const known = recent.get(uuid);
-      const saved = known?.skin ?? (await readSkin(uuid, false).catch(() => null));
-      if (saved) await show(saved).catch(() => {});
-      if (known && Date.now() - known.at < REFRESH_MS) return;
-      try {
-        const skin = await readSkin(uuid, true);
-        recent.set(uuid, {
-          skin: skin ?? saved ?? { skin: null, cape: null, slim: false },
-          at: Date.now(),
-        });
-        if (skin && JSON.stringify(skin) !== JSON.stringify(saved)) await show(skin);
-      } catch {
-        // Sem internet, fica a skin guardada.
-        if (!saved && open) setLoaded({ uuid, model: plainModel() });
-      }
-    };
-    void start();
+    modelOf(skin)
+      .catch(plainModel)
+      .then((model) => open && setLoaded({ uuid, model }));
     return () => {
       open = false;
     };
-  }, [uuid]);
+  }, [uuid, skin]);
   return loaded?.uuid === uuid ? loaded.model : null;
 }
 

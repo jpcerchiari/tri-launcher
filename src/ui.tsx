@@ -1,5 +1,6 @@
 import * as m from "motion/react-m";
 import {
+  type CSSProperties,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -7,6 +8,8 @@ import {
   useId,
   useRef,
 } from "react";
+import { Scene } from "./Scene";
+import type { BiomeName } from "./scene";
 
 const variants = {
   primary: "bg-accent text-on-accent hover:brightness-110",
@@ -45,7 +48,13 @@ export function TextField({
   );
 }
 
-export function Dialog(props: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog(props: {
+  title: string;
+  /** Cenário atrás do título. */
+  biome?: BiomeName;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
   useEffect(() => ref.current?.showModal(), []);
@@ -57,14 +66,24 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
       className="m-auto w-[min(26rem,calc(100vw-2rem))] bg-transparent text-text backdrop:bg-black/50"
     >
       <m.div
-        className="rounded-xl border border-line bg-panel p-6"
+        className="overflow-hidden rounded-xl border border-line bg-panel p-6"
         initial={{ opacity: 0, scale: 0.97, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 520, damping: 36 }}
       >
-        <h2 id={title} className="mb-4 text-lg">
-          {props.title}
-        </h2>
+        {props.biome ? (
+          <div className="relative -mx-6 -mt-6 mb-5 flex h-36 items-end overflow-hidden px-6 pb-4">
+            <Scene biome={props.biome} seed={props.title} tile={16} />
+            <div className="absolute inset-0 bg-linear-to-t from-[#0c0e12] to-transparent to-80%" />
+            <h2 id={title} className="relative text-2xl text-white">
+              {props.title}
+            </h2>
+          </div>
+        ) : (
+          <h2 id={title} className="mb-4 text-lg">
+            {props.title}
+          </h2>
+        )}
         {props.children}
       </m.div>
     </dialog>
@@ -111,47 +130,6 @@ export function Row(props: {
   );
 }
 
-export function SliderRow(props: {
-  label: string;
-  hint?: string;
-  value: number | null;
-  fallback: number;
-  min: number;
-  max: number;
-  step: number;
-  format: (value: number) => string;
-  onChange: (value: number | null) => void;
-}) {
-  const id = useId();
-  const value = props.value ?? props.fallback;
-  return (
-    <Row
-      label={props.label}
-      hint={props.hint}
-      htmlFor={id}
-      onReset={props.value === null ? undefined : () => props.onChange(null)}
-    >
-      <input
-        id={id}
-        type="range"
-        min={props.min}
-        max={props.max}
-        step={props.step}
-        value={value}
-        aria-valuetext={props.format(value)}
-        onChange={(e) => props.onChange(e.target.valueAsNumber)}
-        className={`w-40 accent-accent ${props.value === null ? "opacity-50" : ""}`}
-      />
-      <output
-        htmlFor={id}
-        className={`w-20 text-right text-[13px] tabular-nums ${props.value === null ? "text-muted" : ""}`}
-      >
-        {props.format(value)}
-      </output>
-    </Row>
-  );
-}
-
 export function SelectRow(props: {
   label: string;
   value: string;
@@ -174,5 +152,170 @@ export function SelectRow(props: {
         ))}
       </select>
     </Row>
+  );
+}
+
+/** Quanto da trilha de um controle deslizante fica preenchido. */
+export function fill(value: number, min: number, max: number) {
+  return { "--fill": `${((value - min) / (max - min)) * 100}%` } as CSSProperties;
+}
+
+export function Tabs<T extends string>(props: {
+  label: string;
+  value: T;
+  tabs: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label={props.label}
+      className="flex flex-wrap gap-1 rounded-lg bg-[#07090c]/65 p-1"
+      onKeyDown={(event) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const index = props.tabs.findIndex(({ value }) => value === props.value);
+        const next = (index + step + props.tabs.length) % props.tabs.length;
+        props.onChange(props.tabs[next]!.value);
+        event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
+      }}
+    >
+      {props.tabs.map(({ value, label }) => (
+        <button
+          key={value}
+          type="button"
+          role="tab"
+          tabIndex={props.value === value ? 0 : -1}
+          aria-selected={props.value === value}
+          onClick={() => props.onChange(value)}
+          className="h-9 rounded-md px-4 text-[14px] font-semibold text-white/75 transition-colors hover:text-white aria-selected:bg-accent aria-selected:text-on-accent"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Opção em cartão, com uma ilustração opcional no topo. */
+export function Choice(props: {
+  group: string;
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: () => void;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <label className="flex flex-col overflow-hidden rounded-xl border-2 border-line bg-card transition-colors hover:border-muted has-checked:border-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)">
+      {props.children}
+      <span className="flex items-start gap-3 p-4">
+        <input
+          type="radio"
+          name={props.group}
+          aria-label={props.label}
+          aria-describedby={props.hint && id}
+          checked={props.checked}
+          onChange={props.onChange}
+          className="mt-0.5"
+        />
+        <span className="min-w-0">
+          <span className="block text-[14px] font-bold">{props.label}</span>
+          {props.hint && (
+            <span id={id} className="mt-0.5 block text-[13px] leading-snug text-muted">
+              {props.hint}
+            </span>
+          )}
+        </span>
+      </span>
+    </label>
+  );
+}
+
+/** Ajuste em cartão, com o valor em destaque. `null` é o padrão do jogo. */
+export function SettingCard(props: {
+  label: string;
+  value: number | null;
+  fallback: number;
+  min: number;
+  max: number;
+  step: number;
+  format: (value: number) => string;
+  onChange: (value: number | null) => void;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  const value = props.value ?? props.fallback;
+  return (
+    <div className="flex flex-col rounded-xl border border-line bg-card p-4">
+      <div className="flex min-h-6 items-center justify-between gap-2 text-[13px] text-muted">
+        <label htmlFor={id} className="font-semibold">
+          {props.label}
+        </label>
+        {props.value !== null && (
+          <button
+            type="button"
+            onClick={() => props.onChange(null)}
+            aria-label={`${props.label}: voltar ao padrão`}
+            className="rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-hover hover:text-text"
+          >
+            Padrão
+          </button>
+        )}
+      </div>
+      <output
+        htmlFor={id}
+        className={`display mt-1 mb-3 text-[28px] leading-tight tabular-nums ${props.value === null ? "text-muted" : ""}`}
+      >
+        {props.format(value)}
+      </output>
+      {props.children}
+      <input
+        id={id}
+        type="range"
+        min={props.min}
+        max={props.max}
+        step={props.step}
+        value={value}
+        style={fill(value, props.min, props.max)}
+        aria-valuetext={props.format(value)}
+        onChange={(e) => props.onChange(e.target.valueAsNumber)}
+        className="mt-auto w-full"
+      />
+    </div>
+  );
+}
+
+/** RAM do jogo, com um bloco por pedaço da memória do computador. */
+export function MemoryCard(props: {
+  totalMb: number;
+  value: number | null;
+  onChange: (value: number | null) => void;
+}) {
+  const max = Math.max(2048, Math.floor(props.totalMb / 512) * 512);
+  const value = props.value ?? 2048;
+  const size = Math.max(1024, Math.ceil(max / 32 / 1024) * 1024);
+  return (
+    <SettingCard
+      label="RAM máxima"
+      fallback={2048}
+      min={1024}
+      max={max}
+      step={512}
+      format={(mb) => `${(mb / 1024).toLocaleString("pt-BR")} GB`}
+      value={props.value}
+      onChange={props.onChange}
+    >
+      <span aria-hidden="true" className="mb-4 flex h-8 gap-1">
+        {Array.from({ length: Math.ceil(max / size) }, (_, index) => (
+          <span
+            key={index}
+            className={`flex-1 rounded-[3px] ${index * size < value ? "bg-accent" : "bg-hover"}`}
+          />
+        ))}
+      </span>
+    </SettingCard>
   );
 }

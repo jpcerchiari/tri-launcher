@@ -168,7 +168,7 @@ function CreateDialog(props: { onClose: () => void; onCreated: (id: string) => v
   };
 
   return (
-    <Dialog title="Nova instância" onClose={props.onClose}>
+    <Dialog title="Nova instância" biome="floresta" onClose={props.onClose}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
@@ -208,21 +208,6 @@ function CreateDialog(props: { onClose: () => void; onCreated: (id: string) => v
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1.5 text-[13px]">
-          Mods
-          <select
-            className={inputClass}
-            value={kind}
-            onChange={(e) => setKind(e.target.value as LoaderKind | "")}
-          >
-            <option value="">Sem mods</option>
-            {Object.entries(loaderNames).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
         <label className="flex items-center gap-2 text-[13px]">
           <input
             type="checkbox"
@@ -232,6 +217,26 @@ function CreateDialog(props: { onClose: () => void; onCreated: (id: string) => v
           />
           Mostrar snapshots e versões antigas
         </label>
+        <fieldset className="text-[13px]">
+          <legend className="mb-1.5">Mods</legend>
+          <div className="flex flex-wrap gap-2">
+            {[["", "Sem mods"], ...Object.entries(loaderNames)].map(([value, label]) => (
+              <label
+                key={value}
+                className="rounded-md border border-line bg-card px-3 py-2 font-semibold transition-colors hover:border-muted has-checked:border-accent has-checked:bg-accent has-checked:text-on-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)"
+              >
+                <input
+                  type="radio"
+                  name="loader"
+                  checked={kind === value}
+                  onChange={() => setKind(value as LoaderKind | "")}
+                  className="sr-only"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         {failure && (
           <p role="alert" className="text-[13px] text-danger">
             Não deu certo: {failure}

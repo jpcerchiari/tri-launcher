@@ -9,7 +9,7 @@ use launcher_core::{
     install::manifest,
     instances::Instance,
     loaders::{self, Kind, Loader, LoaderVersion},
-    modrinth::{ProjectType, SearchPage, Target},
+    modrinth::{Details, ProjectType, SearchPage, Target},
     settings::{Settings, Theme},
     skins::Skin,
     version::Manifest,
@@ -206,6 +206,7 @@ pub async fn search(
     query: String,
     kind: ProjectType,
     instance: Option<String>,
+    category: Option<String>,
     offset: u32,
 ) -> Reply<SearchPage> {
     let target = match instance {
@@ -221,7 +222,7 @@ pub async fn search(
     state
         .content
         .api()
-        .search(&query, kind, target.as_ref(), offset)
+        .search(&query, kind, target.as_ref(), category.as_deref(), offset)
         .await
         .map_err(text)
 }
@@ -239,6 +240,17 @@ pub fn content(state: State<'_, AppState>, id: String) -> Reply<InstanceContent>
         state: state.content.state(&id).map_err(text)?,
         can_undo: state.content.can_undo(&id).map_err(text)?,
     })
+}
+
+/// Nome, descrição e ícone dos itens que estão no Modrinth, pelo SHA-1.
+#[tauri::command]
+pub async fn content_details(
+    state: State<'_, AppState>,
+    id: String,
+) -> Reply<HashMap<String, Details>> {
+    let items = state.content.state(&id).map_err(text)?.items;
+    let hashes: Vec<String> = items.into_iter().map(|item| item.sha1).collect();
+    state.content.api().details(&hashes).await.map_err(text)
 }
 
 #[tauri::command]

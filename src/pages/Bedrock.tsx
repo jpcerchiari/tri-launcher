@@ -13,7 +13,8 @@ import {
   stop,
 } from "../api";
 import { Hero } from "../Hero";
-import { Button, Row, Section, SelectRow, inputClass } from "../ui";
+import { sections } from "../scene";
+import { Button, Choice, Row, SelectRow, inputClass } from "../ui";
 import type { Run } from "../useLauncher";
 
 const ID = "@bedrock";
@@ -25,6 +26,18 @@ const kinds: Record<Imported["kind"], string> = {
   skin: "pacote de skins",
   world: "mundo",
 };
+
+const files = [
+  { extension: ".mcpack", text: "Texturas, comportamento ou skins" },
+  { extension: ".mcaddon", text: "Vários pacotes juntos" },
+  { extension: ".mcworld", text: "Mundos" },
+];
+
+const engines: { value: Bedrock["engine"]; label: string; hint: string }[] = [
+  { value: "managed", label: "Pelo launcher", hint: "Baixa e abre tudo sozinho" },
+  { value: "umu", label: "umu com Proton", hint: "Para um jogo que já está no computador" },
+  { value: "command", label: "Outro launcher", hint: "Roda um comando seu" },
+];
 
 const size = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
@@ -56,7 +69,8 @@ export function BedrockPage({
   return (
     <div className="pb-6">
       <Hero
-        biome="cerejeira"
+        size="tall"
+        biome={sections.bedrock}
         seed="bedrock"
         title="Bedrock"
         detail={
@@ -98,7 +112,7 @@ export function BedrockPage({
           </Button>
         )}
       </Hero>
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-5xl">
         {status === "installing" && (
           <p
             role="status"
@@ -113,33 +127,48 @@ export function BedrockPage({
           </p>
         )}
 
-        <Section title="Pacotes e mundos">
-          <Row label="Importar arquivos" hint=".mcpack, .mcaddon ou .mcworld">
+        <section className="mb-9">
+          <h2 className="mb-3 text-[17px]">Pacotes e mundos</h2>
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-5 rounded-xl border border-line bg-card p-5">
+            <ul className="grid min-w-64 flex-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+              {files.map(({ extension, text }) => (
+                <li key={extension} className="flex items-center gap-3 text-[13px]">
+                  <code className="w-24 shrink-0 rounded-md bg-hover px-2 py-1.5 text-center font-mono text-xs font-semibold">
+                    {extension}
+                  </code>
+                  {text}
+                </li>
+              ))}
+            </ul>
             <Button
+              className="h-11 px-6"
               disabled={!!status || (managed ? data.bedrock_missing !== null : !bedrock.prefix)}
               onClick={async () => setImported((await run(importBedrock())) ?? [])}
             >
-              Escolher…
+              Importar arquivos…
             </Button>
-          </Row>
+          </div>
           {imported.map(({ name, kind }, index) => (
-            <p key={index} role="status" className="px-3 py-2 text-[13px]">
-              {name} <span className="text-muted">({kinds[kind]}) importado</span>
+            <p key={index} role="status" className="mt-2 px-1 text-[13px]">
+              <b>{name}</b> <span className="text-muted">({kinds[kind]}) importado</span>
             </p>
           ))}
-        </Section>
+        </section>
 
-        <Section title="Como abrir">
-          <SelectRow
-            label="Motor"
-            value={bedrock.engine}
-            options={[
-              { value: "managed", label: "Instalado pelo launcher" },
-              { value: "umu", label: "umu com Proton" },
-              { value: "command", label: "Outro launcher" },
-            ]}
-            onChange={(engine) => void change({ engine: engine as Bedrock["engine"] })}
-          />
+        <h2 className="mb-3 text-[17px]">Como abrir</h2>
+        <div role="radiogroup" aria-label="Como abrir" className="mb-4 grid gap-4 sm:grid-cols-3">
+          {engines.map(({ value, label, hint }) => (
+            <Choice
+              key={value}
+              group="engine"
+              label={label}
+              hint={hint}
+              checked={bedrock.engine === value}
+              onChange={() => void change({ engine: value })}
+            />
+          ))}
+        </div>
+        <div className="divide-y divide-line rounded-xl border border-line bg-card">
           {bedrock.engine === "umu" ? (
             <>
               <PathRow
@@ -192,7 +221,7 @@ export function BedrockPage({
               onChange={(prefix) => void change({ prefix })}
             />
           )}
-        </Section>
+        </div>
       </div>
     </div>
   );

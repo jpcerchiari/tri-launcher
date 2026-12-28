@@ -1,7 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useId, useState } from "react";
 import { type Snapshot, cancelLogin, login, removeAccount, setActiveAccount } from "../api";
-import { Button, Dialog, Section } from "../ui";
+import { Face } from "../Player";
+import { Button, Dialog } from "../ui";
 import type { Run } from "../useLauncher";
 
 function LoginDialog({ onClose }: { onClose: () => void }) {
@@ -99,11 +100,66 @@ function AccountList(props: { data: Snapshot; run: Run; onChoose?: () => void })
   );
 }
 
-export function Accounts(props: { data: Snapshot; run: Run }) {
+export function Accounts({ data, run }: { data: Snapshot; run: Run }) {
+  const [entering, setEntering] = useState(false);
+  const [close] = useState(() => () => setEntering(false));
+  const { accounts, active } = data.accounts;
   return (
-    <Section title="Contas">
-      <AccountList {...props} />
-    </Section>
+    <section className="mb-9">
+      <h2 className="mb-3 text-[17px]">Contas</h2>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
+        {accounts.map(({ uuid, username }) => (
+          <div
+            key={uuid}
+            className={`flex items-center gap-4 rounded-xl border-2 bg-card p-4 ${uuid === active ? "border-accent" : "border-line"}`}
+          >
+            <Face uuid={uuid} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-bold">{username}</p>
+              <div className="mt-2 flex gap-2">
+                <Button
+                  disabled={uuid === active}
+                  aria-label={uuid === active ? `${username} em uso` : `Usar ${username}`}
+                  onClick={() => void run(setActiveAccount(uuid))}
+                  className="h-8"
+                >
+                  {uuid === active ? "Em uso" : "Usar"}
+                </Button>
+                <Button
+                  aria-label={`Sair de ${username}`}
+                  onClick={() => void run(removeAccount(uuid))}
+                  className="h-8"
+                >
+                  Sair
+                </Button>
+              </div>
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          disabled={!data.can_login}
+          onClick={() => setEntering(true)}
+          className="flex min-h-24 items-center gap-4 rounded-xl border-2 border-dashed border-line p-4 text-left transition-colors enabled:hover:border-accent"
+        >
+          <span
+            aria-hidden="true"
+            className="display grid size-16 shrink-0 place-items-center rounded-lg bg-hover text-3xl text-muted"
+          >
+            ?
+          </span>
+          <span>
+            <span className="block text-[15px] font-bold">Adicionar conta</span>
+            <span className="block text-[13px] text-muted">
+              {data.can_login
+                ? "A conta Microsoft que tem o Minecraft"
+                : "Este build ainda não tem o registro na Microsoft"}
+            </span>
+          </span>
+        </button>
+      </div>
+      {entering && <LoginDialog onClose={close} />}
+    </section>
   );
 }
 

@@ -12,7 +12,7 @@ Uma etapa só conta como pronta quando o critério é verificado.
 | 6 | Fabric, Quilt, NeoForge e Forge | cada um abre com um mod de teste | pronto: Fabric e NeoForge 26.4.1, Quilt 1.21.1, Forge 1.8.9 e 1.20.1 |
 | 7 | Modrinth: mods, modpacks, resource packs, shaders | instalar, atualizar e desfazer um modpack funciona | pronto: Fabulously Optimized 14.1.1 para 15.0.0 e de volta |
 | 8 | Bedrock para Windows via Proton | instala e abre com uma conta que tem o jogo | escrito e testado com um motor falso; falta testar o motor real, com conta e GPU |
-| 9 | Acabamento: movimento, teclado, sons, bandeja | tudo navegável por teclado; RAM e abertura medidas de novo | pronto: ~204 MB (com 6 instâncias) e ~0,75 s no ambiente de teste, sem GPU; falta medir em um PC real |
+| 9 | Acabamento: movimento, teclado, sons, bandeja | tudo navegável por teclado; RAM e abertura medidas de novo | pronto: ~206 MB ao abrir (com 6 instâncias), até ~250 MB navegando pelos mods, e ~0,75 s no ambiente de teste, sem GPU; falta medir em um PC real |
 | 10 | CurseForge | um modpack com mod bloqueado orienta e conclui | falta a chave da API |
 
 Fora da primeira versão: importar de outros launchers e backup de mundos.

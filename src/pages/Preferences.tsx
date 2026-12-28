@@ -1,20 +1,51 @@
 import { type Snapshot, type Theme, saveSounds } from "../api";
-import { Row, Section } from "../ui";
+import { Hero } from "../Hero";
+import { Scene } from "../Scene";
+import { sections } from "../scene";
+import { Choice } from "../ui";
 import type { Run } from "../useLauncher";
 import { playSound } from "../sounds";
 import { Accounts } from "./Accounts";
 
-const themes: { value: Theme; label: string }[] = [
-  { value: "system", label: "Sistema" },
-  { value: "light", label: "Claro" },
-  { value: "dark", label: "Escuro" },
+const themes: { value: Theme; label: string; hint: string }[] = [
+  { value: "system", label: "Sistema", hint: "Acompanha o tema do computador" },
+  { value: "light", label: "Claro", hint: "Páginas claras com moldura escura" },
+  { value: "dark", label: "Escuro", hint: "Tudo escuro" },
 ];
 
-const shortcuts = [
-  ["Ctrl+1 a Ctrl+5", "Trocar de seção"],
-  ["Ctrl+F", "Buscar mods e modpacks"],
-  ["Esc", "Voltar à lista de instâncias"],
-] as const;
+const shortcuts: [keys: string[], label: string][] = [
+  [["Ctrl", "1 a 5"], "Trocar de seção"],
+  [["Ctrl", "F"], "Buscar mods e modpacks"],
+  [["Esc"], "Voltar à lista de instâncias"],
+];
+
+/** Miniatura da janela em um tema. */
+function Preview({ theme }: { theme: Theme }) {
+  const page = (color: string, card: string, className: string) => (
+    <span className={`absolute inset-y-0 ${className}`} style={{ background: color }}>
+      <span className="absolute inset-x-3 top-14 h-3 rounded-sm" style={{ background: card }} />
+      <span className="absolute inset-x-3 top-19 h-3 rounded-sm" style={{ background: card }} />
+    </span>
+  );
+  const light = (className: string) => page("#eceef1", "#ffffff", className);
+  const dark = (className: string) => page("#0c0e12", "#262b34", className);
+  return (
+    <span aria-hidden="true" className="relative block h-28 overflow-hidden bg-[#07090c]">
+      <span className="absolute inset-y-0 right-0 left-6 overflow-hidden">
+        {theme === "light" && light("inset-x-0")}
+        {theme === "dark" && dark("inset-x-0")}
+        {theme === "system" && light("left-0 w-1/2")}
+        {theme === "system" && dark("right-0 w-1/2")}
+        <span className="absolute inset-x-0 top-0 h-11">
+          <Scene biome={sections.preferences} seed="tema" tile={9} />
+        </span>
+      </span>
+      <span className="absolute top-3 left-2 h-2 w-2 rounded-sm bg-accent" />
+      <span className="absolute top-7 left-2 h-2 w-2 rounded-sm bg-white/30" />
+      <span className="absolute top-11 left-2 h-2 w-2 rounded-sm bg-white/30" />
+    </span>
+  );
+}
 
 export function Preferences(props: {
   data: Snapshot;
@@ -23,54 +54,77 @@ export function Preferences(props: {
   onTheme: (theme: Theme) => void;
 }) {
   return (
-    <div className="mx-auto max-w-2xl">
-      <h1 className="mb-6 text-4xl">Preferências</h1>
-      <Accounts data={props.data} run={props.run} />
-      <Section title="Aparência">
-        <Row label="Tema">
-          <div
-            role="radiogroup"
-            aria-label="Tema"
-            className="flex gap-1 rounded-md border border-line bg-bg p-0.5"
-          >
-            {themes.map(({ value, label }) => (
-              <label
+    <div className="pb-4">
+      <Hero
+        size="short"
+        biome={sections.preferences}
+        seed="ajustes"
+        title="Ajustes"
+        detail="Suas contas e o jeito do launcher."
+      />
+      <div className="mx-auto max-w-5xl">
+        <Accounts data={props.data} run={props.run} />
+        <section className="mb-9">
+          <h2 className="mb-3 text-[17px]">Tema</h2>
+          <div role="radiogroup" aria-label="Tema" className="grid gap-4 sm:grid-cols-3">
+            {themes.map(({ value, label, hint }) => (
+              <Choice
                 key={value}
-                className="rounded-md px-3 py-1 text-[13px] font-semibold text-muted transition-colors hover:text-text has-checked:bg-accent has-checked:text-on-accent has-focus-visible:outline-2 has-focus-visible:outline-(--focus)"
+                group="theme"
+                label={label}
+                hint={hint}
+                checked={props.theme === value}
+                onChange={() => props.onTheme(value)}
               >
-                <input
-                  type="radio"
-                  name="theme"
-                  value={value}
-                  checked={props.theme === value}
-                  onChange={() => props.onTheme(value)}
-                  className="sr-only"
-                />
-                {label}
-              </label>
+                <Preview theme={value} />
+              </Choice>
             ))}
           </div>
-        </Row>
-        <Row label="Sons" htmlFor="sounds" hint="Ao terminar uma instalação ou quando algo falha">
-          <input
-            id="sounds"
-            type="checkbox"
-            checked={props.data.sounds}
-            onChange={(e) => {
-              if (e.target.checked) playSound("done");
-              void props.run(saveSounds(e.target.checked));
-            }}
-            className="size-4 accent-accent"
-          />
-        </Row>
-      </Section>
-      <Section title="Atalhos">
-        {shortcuts.map(([keys, label]) => (
-          <Row key={keys} label={label}>
-            <kbd className="text-xs text-muted">{keys}</kbd>
-          </Row>
-        ))}
-      </Section>
+        </section>
+        <div className="grid items-start gap-x-4 gap-y-9 md:grid-cols-2">
+          <section>
+            <h2 className="mb-3 text-[17px]">Sons</h2>
+            <label className="flex items-center justify-between gap-4 rounded-xl border border-line bg-card p-4">
+              <span>
+                <span className="block text-[14px] font-bold">Avisos sonoros</span>
+                <span className="block text-[13px] text-muted">
+                  Ao terminar uma instalação ou quando algo falha
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={props.data.sounds}
+                onChange={(e) => {
+                  if (e.target.checked) playSound("done");
+                  void props.run(saveSounds(e.target.checked));
+                }}
+                className="switch"
+              />
+            </label>
+          </section>
+          <section>
+            <h2 className="mb-3 text-[17px]">Atalhos</h2>
+            <ul className="grid gap-3 rounded-xl border border-line bg-card p-4">
+              {shortcuts.map(([keys, label]) => (
+                <li key={label} className="flex items-center justify-between gap-4 text-[13px]">
+                  {label}
+                  <span className="flex gap-1">
+                    {keys.map((key) => (
+                      <kbd
+                        key={key}
+                        className="rounded-md border border-b-3 border-line bg-bg px-2 py-0.5 font-sans text-xs font-semibold"
+                      >
+                        {key}
+                      </kbd>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

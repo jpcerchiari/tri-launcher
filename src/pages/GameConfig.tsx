@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { type GameConfig, saveConfig } from "../api";
 import { actions, keyFromButton, keyFromCode, keyLabel } from "../keys";
 import type { Run } from "../useLauncher";
-import { Row, Section, SelectRow, SliderRow, inputClass } from "../ui";
+import { Hero } from "../Hero";
+import { Keyboard } from "../Keyboard";
+import { sections } from "../scene";
+import { MemoryCard, Row, Section, SelectRow, SettingCard, Tabs, TextField, fill } from "../ui";
 
 const languages = [
   { value: "", label: "Padrão do jogo" },
@@ -33,26 +36,33 @@ const volumes = [
   ["ambient", "Ambiente"],
 ] as const;
 
-const percent = (value: number) => `${Math.round(value * 100)}%`;
+const hotbar = actions.find(({ title }) => title === "Barra rápida")!;
 
-export function memoryRow(totalMb: number) {
-  return {
-    label: "RAM máxima",
-    fallback: 2048,
-    min: 1024,
-    max: Math.max(2048, Math.floor(totalMb / 512) * 512),
-    step: 512,
-    format: (mb: number) => `${(mb / 1024).toLocaleString("pt-BR")} GB`,
-  };
-}
+const tabs = [
+  { value: "controls", label: "Controles" },
+  { value: "video", label: "Vídeo" },
+  { value: "audio", label: "Áudio" },
+  { value: "java", label: "Java" },
+] as const;
+
+type Tab = (typeof tabs)[number]["value"];
+type CardProps = ComponentProps<typeof SettingCard>;
+type NumberField = "mouse_sensitivity" | "fov" | "render_distance" | "max_fps" | "gui_scale";
+
+const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 export function splitArgs(text: string) {
   return text.split(/\s+/).filter(Boolean);
 }
 
-function KeyButton(props: { label: string; value: string; onChange: (key: string) => void }) {
-  const [waiting, setWaiting] = useState(false);
-  const { onChange } = props;
+function KeyButton(props: {
+  label: string;
+  value: string;
+  waiting: boolean;
+  onWaiting: (waiting: boolean) => void;
+  onChange: (key: string) => void;
+}) {
+  const { waiting, onWaiting: setWaiting, onChange } = props;
 
   useEffect(() => {
     if (!waiting) return;
@@ -87,14 +97,14 @@ function KeyButton(props: { label: string; value: string; onChange: (key: string
       window.removeEventListener("mousedown", onMouse, true);
       window.removeEventListener("blur", cancel);
     };
-  }, [waiting, onChange]);
+  }, [waiting, setWaiting, onChange]);
 
   return (
     <button
       type="button"
       aria-label={`${props.label}: ${waiting ? "aperte uma tecla" : keyLabel(props.value)}`}
       onClick={() => setWaiting(true)}
-      className={`h-8 w-40 truncate rounded-md border border-line px-2 text-[13px] font-medium transition-colors ${waiting ? "bg-accent text-on-accent" : "bg-bg hover:bg-hover"}`}
+      className={`h-8 w-full truncate rounded-md border border-line px-2 text-[13px] font-medium transition-colors ${waiting ? "bg-accent text-on-accent" : "bg-bg hover:bg-hover"}`}
     >
       {waiting ? "Aperte uma tecla…" : keyLabel(props.value)}
     </button>
@@ -103,6 +113,9 @@ function KeyButton(props: { label: string; value: string; onChange: (key: string
 
 export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: number; run: Run }) {
   const [config, setConfig] = useState(props.initial);
+  const [tab, setTab] = useState<Tab>("controls");
+  const [waitingId, setWaitingId] = useState<string | null>(null);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
   const pending = useRef<{ timer: number; config: GameConfig } | null>(null);
   const { run } = props;
 
@@ -125,12 +138,19 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
     return value === null ? rest : { ...rest, [key]: value };
   };
 
-  const used = new Map<string, number>();
-  for (const [id, , standard] of actions.flatMap((group) => group.items)) {
+  const used = new Map<string, { id: string; label: string }[]>();
+  for (const [id, label, standard] of actions.flatMap((group) => group.items)) {
     const key = config.keys[id] ?? standard;
-    used.set(key, (used.get(key) ?? 0) + 1);
+    used.set(key, [...(used.get(key) ?? []), { id, label }]);
   }
 
+  const card = (field: NumberField, setting: Omit<CardProps, "value" | "onChange">) => (
+    <SettingCard
+      {...setting}
+      value={config[field]}
+      onChange={(value) => change({ [field]: value })}
+    />
+  );
   const toggle = (label: string, field: "vsync" | "fullscreen") => (
     <SelectRow
       label={label}
@@ -139,138 +159,228 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
       onChange={(value) => change({ [field]: value === "" ? null : value === "true" })}
     />
   );
-
-  return (
-    <div className="mx-auto max-w-2xl pb-6">
-      <h1 className="text-4xl">Config universal</h1>
-      <p className="mt-2 mb-6 text-sm text-pretty text-muted">
-        Vale para todas as instâncias novas do Java Edition. Nas que já existem, use “Aplicar config
-        universal” dentro da instância.
-      </p>
-
-      {actions.map((group) => (
-        <Section key={group.title} title={group.title}>
-          {group.items.map(([id, label, standard]) => {
-            const custom = config.keys[id];
-            const key = custom ?? standard;
-            return (
+  const waitingLabel =
+    actions.flatMap(({ items }) => items).find(([id]) => id === waitingId)?.[1] ?? null;
+  const keyButton = (id: string, label: string, key: string) => (
+    <KeyButton
+      label={label}
+      value={key}
+      waiting={waitingId === id}
+      onWaiting={(waiting) => setWaitingId(waiting ? id : null)}
+      onChange={(value) => change({ keys: setEntry(config.keys, id, value) })}
+    />
+  );
+  const keys = (title: string) => (
+    <Section title={title}>
+      {actions
+        .find((group) => group.title === title)!
+        .items.map(([id, label, standard]) => {
+          const custom = config.keys[id];
+          const key = custom ?? standard;
+          return (
+            <div
+              key={id}
+              onPointerEnter={() => setHighlighted(key)}
+              onPointerLeave={() => setHighlighted(null)}
+            >
               <Row
-                key={id}
                 label={label}
-                hint={(used.get(key) ?? 0) > 1 ? "Tecla usada em mais de uma ação" : undefined}
+                hint={
+                  (used.get(key)?.length ?? 0) > 1 ? "Tecla usada em mais de uma ação" : undefined
+                }
                 onReset={
                   custom === undefined
                     ? undefined
                     : () => change({ keys: setEntry(config.keys, id, null) })
                 }
               >
-                <KeyButton
-                  label={label}
-                  value={key}
-                  onChange={(value) => change({ keys: setEntry(config.keys, id, value) })}
-                />
+                <span className="flex w-36">{keyButton(id, label, key)}</span>
               </Row>
-            );
-          })}
-        </Section>
-      ))}
+            </div>
+          );
+        })}
+    </Section>
+  );
 
-      <Section title="Vídeo e controles">
-        <SliderRow
-          label="Sensibilidade do mouse"
-          value={config.mouse_sensitivity}
-          fallback={0.5}
-          min={0}
-          max={1}
-          step={0.005}
-          format={(value) => `${Math.round(value * 200)}%`}
-          onChange={(mouse_sensitivity) => change({ mouse_sensitivity })}
-        />
-        <SliderRow
-          label="Campo de visão"
-          value={config.fov}
-          fallback={70}
-          min={30}
-          max={110}
-          step={1}
-          format={(value) => `${value}°`}
-          onChange={(fov) => change({ fov })}
-        />
-        <SliderRow
-          label="Distância de renderização"
-          value={config.render_distance}
-          fallback={12}
-          min={2}
-          max={32}
-          step={1}
-          format={(value) => `${value} chunks`}
-          onChange={(render_distance) => change({ render_distance })}
-        />
-        <SliderRow
-          label="Limite de FPS"
-          value={config.max_fps}
-          fallback={120}
-          min={10}
-          max={260}
-          step={10}
-          format={(value) => (value === 260 ? "Ilimitado" : `${value} fps`)}
-          onChange={(max_fps) => change({ max_fps })}
-        />
-        <SliderRow
-          label="Tamanho da interface"
-          value={config.gui_scale}
-          fallback={0}
-          min={0}
-          max={4}
-          step={1}
-          format={(value) => (value === 0 ? "Automático" : String(value))}
-          onChange={(gui_scale) => change({ gui_scale })}
-        />
-        {toggle("Sincronização vertical", "vsync")}
-        {toggle("Tela cheia", "fullscreen")}
-        <SelectRow
-          label="Idioma"
-          value={config.language ?? ""}
-          options={languages}
-          onChange={(value) => change({ language: value || null })}
-        />
-      </Section>
-
-      <Section title="Áudio">
-        {volumes.map(([id, label]) => (
-          <SliderRow
-            key={id}
-            label={label}
-            value={config.volumes[id] ?? null}
-            fallback={1}
-            min={0}
-            max={1}
-            step={0.01}
-            format={percent}
-            onChange={(value) => change({ volumes: setEntry(config.volumes, id, value) })}
-          />
-        ))}
-      </Section>
-
-      <Section title="Java">
-        <SliderRow
-          {...memoryRow(props.totalMemoryMb)}
-          value={config.memory_mb}
-          onChange={(memory_mb) => change({ memory_mb })}
-        />
-        <div className="p-3">
-          <label className="flex flex-col gap-1.5 text-[13px]">
-            Argumentos do Java
-            <input
-              className={inputClass}
-              spellCheck={false}
-              defaultValue={config.jvm_args.join(" ")}
-              placeholder="Vazio usa os recomendados pela versão"
-              onChange={(e) => change({ jvm_args: splitArgs(e.target.value) })}
+  return (
+    <div className="pb-6">
+      <Hero
+        size="short"
+        biome={sections.config}
+        seed="config"
+        title="Config universal"
+        detail="Vale para toda instância nova do Java. Nas que já existem, use “Aplicar config universal” dentro da instância."
+      >
+        <Tabs label="Tipo de ajuste" value={tab} tabs={tabs} onChange={setTab} />
+      </Hero>
+      <div className="mx-auto max-w-5xl">
+        {tab === "controls" && (
+          <>
+            <Keyboard
+              waiting={waitingLabel}
+              used={used}
+              highlighted={highlighted}
+              onPick={setWaitingId}
             />
-          </label>
-        </div>
-      </Section>
+            <div className="grid items-start gap-x-5 md:grid-cols-2">
+              <div>
+                {keys("Movimento")}
+                <div className="mb-8">
+                  {card("mouse_sensitivity", {
+                    label: "Sensibilidade do mouse",
+                    fallback: 0.5,
+                    min: 0,
+                    max: 1,
+                    step: 0.005,
+                    format: (value) => `${Math.round(value * 200)}%`,
+                  })}
+                </div>
+              </div>
+              {keys("Ações do jogo")}
+              <section className="md:col-span-2">
+                <h2 className="mb-2.5 text-[15px]">Barra rápida</h2>
+                <div className="grid grid-cols-3 gap-2 lg:grid-cols-9">
+                  {hotbar.items.map(([id, label, standard]) => {
+                    const custom = config.keys[id];
+                    return (
+                      <div
+                        key={id}
+                        className="flex flex-col items-center gap-2 rounded-lg border border-line bg-card px-2 py-3 text-xs text-muted"
+                      >
+                        {label}
+                        {keyButton(id, label, custom ?? standard)}
+                        {custom !== undefined && (
+                          <button
+                            type="button"
+                            onClick={() => change({ keys: setEntry(config.keys, id, null) })}
+                            aria-label={`${label}: voltar ao padrão`}
+                            className="rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-text"
+                          >
+                            Padrão
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+        {tab === "video" && (
+          <>
+            <div className="mb-8 grid gap-4 sm:grid-cols-2">
+              {card("fov", {
+                label: "Campo de visão",
+                fallback: 70,
+                min: 30,
+                max: 110,
+                step: 1,
+                format: (value) => `${value}°`,
+              })}
+              {card("render_distance", {
+                label: "Distância de renderização",
+                fallback: 12,
+                min: 2,
+                max: 32,
+                step: 1,
+                format: (value) => `${value} chunks`,
+              })}
+              {card("max_fps", {
+                label: "Limite de FPS",
+                fallback: 120,
+                min: 10,
+                max: 260,
+                step: 10,
+                format: (value) => (value === 260 ? "Ilimitado" : `${value} fps`),
+              })}
+              {card("gui_scale", {
+                label: "Tamanho da interface",
+                fallback: 0,
+                min: 0,
+                max: 4,
+                step: 1,
+                format: (value) => (value === 0 ? "Automático" : `${value}x`),
+              })}
+            </div>
+            <Section title="Tela e idioma">
+              {toggle("Sincronização vertical", "vsync")}
+              {toggle("Tela cheia", "fullscreen")}
+              <SelectRow
+                label="Idioma"
+                value={config.language ?? ""}
+                options={languages}
+                onChange={(value) => change({ language: value || null })}
+              />
+            </Section>
+          </>
+        )}
+        {tab === "audio" && (
+          <div className="grid grid-cols-4 gap-y-8 rounded-xl border border-line bg-card px-3 py-6 md:grid-cols-8">
+            {volumes.map(([id, label]) => {
+              const custom = config.volumes[id];
+              const value = custom ?? 1;
+              return (
+                <div key={id} className="flex flex-col items-center gap-3 px-1 text-center">
+                  <output
+                    htmlFor={id}
+                    className={`display text-[17px] tabular-nums ${custom === undefined ? "text-muted" : ""}`}
+                  >
+                    {percent(value)}
+                  </output>
+                  <span className="relative h-44 w-8">
+                    <input
+                      id={id}
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={value}
+                      style={fill(value, 0, 1)}
+                      aria-orientation="vertical"
+                      aria-valuetext={percent(value)}
+                      onChange={(e) =>
+                        change({ volumes: setEntry(config.volumes, id, e.target.valueAsNumber) })
+                      }
+                      className="fader"
+                    />
+                  </span>
+                  <label htmlFor={id} className="min-h-8 text-xs leading-tight font-semibold">
+                    {label}
+                  </label>
+                  <button
+                    type="button"
+                    disabled={custom === undefined}
+                    onClick={() => change({ volumes: setEntry(config.volumes, id, null) })}
+                    aria-label={`${label}: voltar ao padrão`}
+                    className="rounded px-1.5 py-0.5 text-xs text-muted transition-colors hover:bg-hover hover:text-text disabled:invisible"
+                  >
+                    Padrão
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {tab === "java" && (
+          <div className="grid gap-4">
+            <MemoryCard
+              totalMb={props.totalMemoryMb}
+              value={config.memory_mb}
+              onChange={(memory_mb) => change({ memory_mb })}
+            />
+            <div className="rounded-xl border border-line bg-card p-4">
+              <TextField
+                label="Argumentos do Java"
+                spellCheck={false}
+                defaultValue={config.jvm_args.join(" ")}
+                placeholder="Vazio usa os recomendados pela versão"
+                onChange={(e) => change({ jvm_args: splitArgs(e.target.value) })}
+              />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

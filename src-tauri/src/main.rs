@@ -110,6 +110,7 @@ fn main() {
             commands::delete_instance,
             commands::open_instance_folder,
             commands::search,
+            commands::content_details,
             commands::content,
             commands::add_content,
             commands::remove_content,

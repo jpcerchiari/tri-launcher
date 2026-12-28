@@ -35,12 +35,23 @@ export interface Hit {
   downloads: number;
   icon_url: string | null;
   color: number | null;
+  featured_gallery: string | null;
+  gallery: string[];
+  display_categories: string[];
+}
+
+/** O que o Modrinth diz de um item instalado. */
+export interface Details {
+  title: string;
+  description: string;
+  icon_url: string | null;
 }
 
 export interface ContentItem {
   kind: ProjectType;
   title: string;
   path: string;
+  sha1: string;
   project: string | null;
   version_number: string;
   dependency: boolean;
@@ -131,9 +142,24 @@ export const loaderVersions = (kind: LoaderKind, minecraft: string) =>
   invoke<{ version: string; stable: boolean }[]>("loader_versions", { kind, minecraft });
 export const createInstance = (name: string, version: string, loader: Loader | null) =>
   invoke<string>("create_instance", { name, version, loader });
-export const search = (query: string, kind: ProjectType, instance: string | null, offset: number) =>
-  invoke<{ hits: Hit[]; total_hits: number }>("search", { query, kind, instance, offset });
+export const search = (
+  query: string,
+  kind: ProjectType,
+  instance: string | null,
+  category: string | null,
+  offset: number,
+) =>
+  invoke<{ hits: Hit[]; total_hits: number }>("search", {
+    query,
+    kind,
+    instance,
+    category,
+    offset,
+  });
 export const readContent = (id: string) => invoke<InstanceContent>("content", { id });
+/** Detalhes por SHA-1. */
+export const contentDetails = (id: string) =>
+  invoke<Record<string, Details>>("content_details", { id });
 export const addContent = (id: string, project: string) =>
   invoke<void>("add_content", { id, project });
 export const removeContent = (id: string, path: string) =>

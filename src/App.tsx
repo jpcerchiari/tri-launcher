@@ -1,9 +1,9 @@
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import * as m from "motion/react-m";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Theme, saveTheme } from "./api";
 import { Backdrop } from "./Scene";
-import { biomeOf, biomes } from "./scene";
+import { biomeOf, biomes, sections } from "./scene";
 import { TitleBar } from "./TitleBar";
 import { bedrockIcon, configIcon, instancesIcon, modsIcon, preferencesIcon } from "./icons";
 import { BedrockPage } from "./pages/Bedrock";
@@ -20,7 +20,7 @@ const pages = [
   { id: "mods", label: "Mods e modpacks", short: "Mods", icon: modsIcon },
   { id: "config", label: "Config universal", short: "Config", icon: configIcon },
   { id: "bedrock", label: "Bedrock", short: "Bedrock", icon: bedrockIcon },
-  { id: "preferences", label: "Preferências", short: "Ajustes", icon: preferencesIcon },
+  { id: "preferences", label: "Ajustes", short: "Ajustes", icon: preferencesIcon },
 ] as const;
 
 type PageId = (typeof pages)[number]["id"];
@@ -33,6 +33,7 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   // Instância escolhida para receber mods; sem ela, a busca é de modpacks.
   const [targetId, setTargetId] = useState<string | null>(null);
+  const main = useRef<HTMLElement>(null);
   const shade = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -65,10 +66,15 @@ export function App() {
     data?.instances.find(({ id }) => id === selectedId) ?? byRecent(data?.instances ?? [])[0];
   const home = page === "instances" && !openInstance;
   const shown = openInstance ?? selected;
-  const biome = page === "bedrock" ? "cerejeira" : shown ? biomeOf(shown.id) : "floresta";
+  const biome = page !== "instances" ? sections[page] : shown ? biomeOf(shown.id) : "floresta";
   useEffect(() => {
     document.documentElement.style.setProperty("--accent", biomes[biome].accent);
   }, [biome]);
+
+  // Cada página abre no topo; a mesma área rola todas.
+  useLayoutEffect(() => {
+    if (main.current) main.current.scrollTop = 0;
+  }, [page, openInstance?.id]);
 
   const changeTheme = (next: Theme) => {
     document.documentElement.dataset.theme = next;
@@ -186,6 +192,7 @@ export function App() {
               ))}
             </nav>
             <main
+              ref={main}
               className={`relative min-w-0 flex-1 ${home ? "px-8" : "overflow-y-auto rounded-tl-xl bg-panel p-8"}`}
             >
               <m.div

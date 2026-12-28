@@ -11,9 +11,9 @@ import {
   readLog,
   updateInstance,
 } from "../api";
-import { Button, Dialog, Section, SliderRow, TextField } from "../ui";
+import { Button, Dialog, MemoryCard, Tabs, TextField } from "../ui";
 import type { Run } from "../useLauncher";
-import { memoryRow, splitArgs } from "./GameConfig";
+import { splitArgs } from "./GameConfig";
 import { ContentList } from "./ContentList";
 import { InstanceHero } from "./Instances";
 
@@ -39,18 +39,21 @@ function Log({ id }: { id: string }) {
     box.current?.scrollTo({ top: box.current.scrollHeight });
   }, [lines]);
 
-  if (lines.length === 0) return null;
+  if (lines.length === 0)
+    return (
+      <p className="rounded-xl border border-line bg-card p-8 text-center text-[13px] text-muted">
+        O log aparece aqui depois da primeira partida.
+      </p>
+    );
   return (
-    <section>
-      <h2 className="mb-2.5 text-[15px]">Log da última partida</h2>
-      <pre
-        ref={box}
-        tabIndex={0}
-        className="h-64 overflow-auto rounded-lg border border-line bg-bg p-3 font-mono text-xs select-text"
-      >
-        {lines.join("\n")}
-      </pre>
-    </section>
+    <pre
+      ref={box}
+      tabIndex={0}
+      aria-label="Log da última partida"
+      className="h-96 overflow-auto rounded-xl border border-line bg-[#07090c] p-4 font-mono text-xs leading-relaxed text-white/85 select-text"
+    >
+      {lines.join("\n")}
+    </pre>
   );
 }
 
@@ -66,39 +69,45 @@ function Settings(props: { instance: Instance; totalMemoryMb: number; busy: bool
 
   return (
     <form
+      className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         void props.run(updateInstance(instance.id, { name, memoryMb, jvmArgs: splitArgs(args) }));
       }}
     >
-      <Section title="Ajustes desta instância">
-        <div className="p-3">
-          <TextField
-            label="Nome"
-            required
-            maxLength={80}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-        <SliderRow {...memoryRow(props.totalMemoryMb)} value={memoryMb} onChange={setMemoryMb} />
-        <div className="p-3">
-          <TextField
-            label="Argumentos do Java"
-            value={args}
-            placeholder="Vazio usa os recomendados pela versão"
-            onChange={(e) => setArgs(e.target.value)}
-          />
-        </div>
-        <div className="flex justify-end p-3">
-          <Button type="submit" disabled={props.busy || !changed || !name.trim()}>
-            Salvar
-          </Button>
-        </div>
-      </Section>
+      <MemoryCard totalMb={props.totalMemoryMb} value={memoryMb} onChange={setMemoryMb} />
+      <div className="grid gap-4 rounded-xl border border-line bg-card p-4 md:grid-cols-2">
+        <TextField
+          label="Nome"
+          required
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <TextField
+          label="Argumentos do Java"
+          value={args}
+          placeholder="Vazio usa os recomendados pela versão"
+          onChange={(e) => setArgs(e.target.value)}
+        />
+      </div>
+      <Button
+        type="submit"
+        variant="primary"
+        className="h-10 justify-self-end px-6"
+        disabled={props.busy || !changed || !name.trim()}
+      >
+        Salvar
+      </Button>
     </form>
   );
 }
+
+const tabs = [
+  { value: "content", label: "Conteúdo" },
+  { value: "settings", label: "Ajustes" },
+  { value: "log", label: "Log" },
+] as const;
 
 export function InstanceDetail(props: {
   instance: Instance;
@@ -110,6 +119,7 @@ export function InstanceDetail(props: {
 }) {
   const { instance, data, run } = props;
   const [confirming, setConfirming] = useState<"delete" | "config" | null>(null);
+  const [tab, setTab] = useState<(typeof tabs)[number]["value"]>("content");
   const [copying, setCopying] = useState(false);
   const busy = instance.id in data.status || copying;
   const error = data.errors[instance.id];
@@ -120,8 +130,11 @@ export function InstanceDetail(props: {
         <Button variant="glass" className="h-12 px-5" onClick={() => props.onOpen(null)}>
           Voltar
         </Button>
+        <div className="ml-auto">
+          <Tabs label="Partes da instância" value={tab} tabs={tabs} onChange={setTab} />
+        </div>
       </InstanceHero>
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-5xl">
         {error && !data.status[instance.id] && (
           <p
             role="alert"
@@ -130,36 +143,41 @@ export function InstanceDetail(props: {
             {error}
           </p>
         )}
-        <div className="mb-8 flex flex-wrap gap-2">
-          <Button onClick={() => void run(openInstanceFolder(instance.id))}>Abrir pasta</Button>
-          <Button
-            disabled={busy}
-            onClick={async () => {
-              setCopying(true);
-              const id = await run(duplicateInstance(instance.id));
-              setCopying(false);
-              if (id) props.onOpen(id);
-            }}
-          >
-            {copying ? "Duplicando…" : "Duplicar"}
-          </Button>
-          <Button disabled={busy} onClick={() => setConfirming("config")}>
-            Aplicar config universal
-          </Button>
-          <Button variant="danger" disabled={busy} onClick={() => setConfirming("delete")}>
-            Excluir
-          </Button>
-        </div>
-
-        <ContentList instance={instance} busy={busy} run={run} onExplore={props.onExplore} />
-        <Settings
-          key={`${instance.memory_mb} ${instance.jvm_args.join(" ")} ${instance.name}`}
-          instance={instance}
-          totalMemoryMb={data.total_memory_mb}
-          busy={busy}
-          run={run}
-        />
-        <Log id={instance.id} />
+        {tab === "content" && (
+          <ContentList instance={instance} busy={busy} run={run} onExplore={props.onExplore} />
+        )}
+        {tab === "settings" && (
+          <>
+            <Settings
+              key={`${instance.memory_mb} ${instance.jvm_args.join(" ")} ${instance.name}`}
+              instance={instance}
+              totalMemoryMb={data.total_memory_mb}
+              busy={busy}
+              run={run}
+            />
+            <div className="mt-8 flex border-t border-line pt-6 flex-wrap gap-2">
+              <Button onClick={() => void run(openInstanceFolder(instance.id))}>Abrir pasta</Button>
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  setCopying(true);
+                  const id = await run(duplicateInstance(instance.id));
+                  setCopying(false);
+                  if (id) props.onOpen(id);
+                }}
+              >
+                {copying ? "Duplicando…" : "Duplicar"}
+              </Button>
+              <Button disabled={busy} onClick={() => setConfirming("config")}>
+                Aplicar config universal
+              </Button>
+              <Button variant="danger" disabled={busy} onClick={() => setConfirming("delete")}>
+                Excluir
+              </Button>
+            </div>
+          </>
+        )}
+        {tab === "log" && <Log id={instance.id} />}
       </div>
 
       {confirming === "delete" && (

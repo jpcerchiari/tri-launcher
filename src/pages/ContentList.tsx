@@ -1,14 +1,17 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import {
+  type ContentItem,
+  type Details,
   type Instance,
   type InstanceContent,
+  contentDetails,
   readContent,
   removeContent,
   undoContent,
   updateContent,
 } from "../api";
-import { Button } from "../ui";
+import { Button, inputClass } from "../ui";
 import type { Run } from "../useLauncher";
 
 const kinds = { mod: "Mod", modpack: "Modpack", resourcepack: "Resource pack", shader: "Shader" };
@@ -22,6 +25,8 @@ export function ContentList(props: {
   const { id } = props.instance;
   const { run } = props;
   const [content, setContent] = useState<InstanceContent | null>(null);
+  const [details, setDetails] = useState<Record<string, Details>>({});
+  const [filter, setFilter] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -34,16 +39,47 @@ export function ContentList(props: {
     return () => void changed.then((stop) => stop());
   }, [load]);
 
+  const hashes = content?.items.map(({ sha1 }) => sha1).join();
+  useEffect(() => {
+    if (!hashes) return;
+    let open = true;
+    // Sem internet, ficam os nomes guardados.
+    contentDetails(id).then(
+      (found) => open && setDetails(found),
+      () => {},
+    );
+    return () => {
+      open = false;
+    };
+  }, [id, hashes]);
+
   if (!content) return null;
   const { pack, items } = content;
+  const titleOf = (item: ContentItem) => details[item.sha1]?.title ?? item.title;
+  const shown = items
+    .filter((item) => titleOf(item).toLowerCase().includes(filter.trim().toLowerCase()))
+    .sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
 
   return (
     <section className="mb-8">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[15px]">
-          {pack ? `${pack.title} ${pack.version_number}` : "Conteúdo"}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[17px]">
+          {pack ? `${pack.title} ${pack.version_number}` : "Instalados"}
+          {items.length > 0 && <span className="ml-2 font-medium text-muted">{items.length}</span>}
         </h2>
         <div className="flex flex-wrap gap-2">
+          {items.length > 8 && (
+            <span className="w-44">
+              <input
+                type="search"
+                aria-label="Filtrar instalados"
+                placeholder="Filtrar"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                className={inputClass}
+              />
+            </span>
+          )}
           {content.can_undo && (
             <Button
               disabled={props.busy}
@@ -71,7 +107,9 @@ export function ContentList(props: {
               Atualizar tudo
             </Button>
           )}
-          <Button onClick={props.onExplore}>Adicionar</Button>
+          <Button variant="primary" onClick={props.onExplore}>
+            Adicionar
+          </Button>
         </div>
       </div>
       {message && (
@@ -80,47 +118,67 @@ export function ContentList(props: {
         </p>
       )}
       {items.length === 0 ? (
-        <p className="rounded-lg border border-line bg-card p-4 text-[13px] text-muted">
+        <p className="rounded-xl border border-line bg-card p-8 text-center text-[13px] text-balance text-muted">
           {props.instance.loader
             ? "Nenhum mod, resource pack ou shader instalado."
             : "Nenhum resource pack ou shader instalado. Para usar mods, crie a instância com um loader."}
         </p>
       ) : (
-        <ul className="max-h-96 divide-y divide-line overflow-y-auto rounded-lg border border-line bg-card">
-          {items.map((item) => (
-            <li
-              key={item.path}
-              // O navegador só monta as linhas visíveis; modpacks têm centenas.
-              className="flex h-12 items-center justify-between gap-3 px-4 [contain-intrinsic-size:auto_3rem] [content-visibility:auto]"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-medium">{item.title}</p>
-                <p className="truncate text-xs text-muted">
-                  {[
-                    kinds[item.kind],
-                    item.version_number,
-                    item.dependency && "dependência",
-                    item.from_pack && "do modpack",
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={props.busy}
-                aria-label={`Remover ${item.title}`}
-                onClick={async () => {
-                  setMessage(null);
-                  await run(removeContent(id, item.path));
-                  load();
-                }}
-                className="shrink-0 rounded px-2 py-1 text-xs text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-45"
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-2.5">
+          {shown.map((item) => {
+            const icon = details[item.sha1]?.icon_url;
+            const title = titleOf(item);
+            return (
+              <li
+                key={item.path}
+                // O navegador só monta os cartões visíveis; modpacks têm centenas.
+                className="flex h-19 items-center gap-3 rounded-xl border border-line bg-card px-3 [contain-intrinsic-size:auto_4.75rem] [content-visibility:auto]"
               >
-                Remover
-              </button>
-            </li>
-          ))}
+                {icon ? (
+                  <img
+                    src={icon}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="size-12 shrink-0 rounded-lg bg-hover object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="display grid size-12 shrink-0 place-items-center rounded-lg bg-hover text-xl text-muted"
+                  >
+                    {title.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14px] font-bold">{title}</p>
+                  <p className="truncate text-xs text-muted">
+                    {[
+                      kinds[item.kind],
+                      item.version_number,
+                      item.dependency && "dependência",
+                      item.from_pack && "do modpack",
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={props.busy}
+                  aria-label={`Remover ${title}`}
+                  onClick={async () => {
+                    setMessage(null);
+                    await run(removeContent(id, item.path));
+                    load();
+                  }}
+                  className="shrink-0 rounded px-2 py-1 text-xs text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-45"
+                >
+                  Remover
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
