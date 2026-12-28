@@ -2,6 +2,7 @@ mod commands;
 mod friends;
 mod games;
 mod images;
+mod overlay;
 mod tray;
 mod updates;
 mod window;
@@ -107,8 +108,13 @@ fn main() {
     }
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            let _ = window::show(app);
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
+            if arguments.iter().any(|one| one == overlay::ARGUMENT) {
+                overlay::toggle(app);
+                friends::refresh(app);
+            } else {
+                let _ = window::show(app);
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -175,6 +181,8 @@ fn main() {
             commands::remove_friend,
             commands::friend_entry,
             commands::copy_friend,
+            commands::close_overlay,
+            commands::show_launcher,
             commands::restart,
             commands::open_release,
         ])
@@ -185,6 +193,11 @@ fn main() {
             });
         })
         .setup(|app| {
+            // O atalho não abre o launcher, só o painel de um já aberto.
+            if std::env::args().any(|one| one == overlay::ARGUMENT) {
+                std::process::exit(0);
+            }
+            overlay::command();
             let config_dir = app.path().app_config_dir()?;
             let paths = Paths::new(app.path().app_data_dir()?);
             for dir in [&config_dir, &paths.root] {

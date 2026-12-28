@@ -28,6 +28,47 @@ const shortcuts: [keys: string[], label: string][] = [
   [["Esc"], "Voltar à lista de instâncias"],
 ];
 
+/** Linhas do atalho para a configuração do Hyprland, que tem dois formatos. */
+function OverlayShortcut({ command }: { command: string }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const lines = {
+    ".conf": `bind = SUPER, F1, exec, ${command}`,
+    ".lua": `hl.bind("SUPER + F1", hl.dsp.exec_cmd("${command}"))`,
+  };
+  return (
+    <section className="mb-9">
+      <h2 className="mb-3 text-[17px]">Painel sobre o jogo</h2>
+      <div className="rounded-xl border border-line bg-card p-4">
+        <p className="mb-3 text-[13px] text-muted">
+          Exibe os amigos sem sair do jogo. No Hyprland, adicione a linha do formato que você usa ao
+          arquivo de atalhos.
+        </p>
+        <ul className="grid gap-2">
+          {Object.entries(lines).map(([format, line]) => (
+            <li key={format} className="flex items-center gap-3">
+              <span className="w-10 shrink-0 text-[13px] font-bold">{format}</span>
+              <code className="min-w-0 flex-1 truncate rounded-md bg-bg px-3 py-2 text-[13px] select-text">
+                {line}
+              </code>
+              <Button
+                aria-label={`Copiar atalho ${format}`}
+                onClick={() =>
+                  void navigator.clipboard.writeText(line).then(() => {
+                    setCopied(format);
+                    setTimeout(() => setCopied(null), 2000);
+                  })
+                }
+              >
+                {copied === format ? "Copiado" : "Copiar"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /** Miniatura da janela em um tema. */
 function Preview({ theme }: { theme: Theme }) {
   const page = (color: string, card: string, className: string) => (
@@ -171,6 +212,7 @@ export function Preferences(props: {
             ))}
           </div>
         </section>
+        {props.data.overlay && <OverlayShortcut command={props.data.overlay} />}
         <Version data={props.data} run={props.run} />
         <div className="grid items-start gap-x-4 gap-y-9 md:grid-cols-2">
           <section>

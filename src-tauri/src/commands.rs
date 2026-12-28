@@ -25,7 +25,9 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{
     AppState, STARTED,
     games::{self, Reservation, Status},
+    overlay,
     updates::{self, Update, Updates},
+    window,
 };
 
 type Reply<T> = Result<T, String>;
@@ -64,6 +66,8 @@ pub struct Snapshot {
     problems: HashMap<String, Vec<Problem>>,
     version: &'static str,
     friends: friends::View,
+    /// Comando do painel sobre o jogo; `None` se o sistema não o permite.
+    overlay: Option<String>,
     /// Builds locais não se atualizam.
     can_update: bool,
     update: Update,
@@ -91,6 +95,7 @@ pub fn snapshot(state: State<'_, AppState>, updates: State<'_, Updates>) -> Repl
         problems: state.games.problems(),
         version: env!("CARGO_PKG_VERSION"),
         friends: state.friends.view(),
+        overlay: overlay::command(),
         can_update: updates::enabled(),
         update: updates.state(),
     })
@@ -414,6 +419,19 @@ pub async fn share_instance(
     let _reservation = reserve(&app, &id)?;
     let shared = state.content.export(&id, path, configs).await;
     shared.map(Some).map_err(text)
+}
+
+#[tauri::command]
+pub fn close_overlay(app: AppHandle) {
+    overlay::close(&app);
+}
+
+/// Troca o painel pela janela do launcher.
+#[tauri::command]
+pub async fn show_launcher(app: AppHandle) -> Reply<()> {
+    window::show(&app).map_err(text)?;
+    overlay::close(&app);
+    Ok(())
 }
 
 #[tauri::command]

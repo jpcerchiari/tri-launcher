@@ -8,7 +8,7 @@ use launcher_core::{
 };
 use tauri::{AppHandle, Manager};
 
-use crate::{AppState, games};
+use crate::{AppState, games, overlay};
 
 /// Intervalo entre as consultas a quem está online.
 const REFRESH: Duration = Duration::from_secs(30);
@@ -28,7 +28,9 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         loop {
-            if state.friends.enabled() && app.get_webview_window("main").is_some() {
+            if state.friends.enabled()
+                && (app.get_webview_window("main").is_some() || overlay::is_open(&app))
+            {
                 // Sem internet na abertura, tenta de novo depois.
                 if let Err(e) = state.friends.start().await {
                     eprintln!("{e}");
@@ -37,6 +39,14 @@ pub fn start(app: &AppHandle) {
             }
             tokio::time::sleep(REFRESH).await;
         }
+    });
+}
+
+/// Atualiza a lista fora do intervalo, quando o painel abre.
+pub fn refresh(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        app.state::<AppState>().friends.refresh().await;
     });
 }
 
@@ -70,7 +80,7 @@ fn handle(app: &AppHandle, event: Event) {
     let focused = app
         .get_webview_window("main")
         .is_some_and(|window| window.is_focused().unwrap_or(false));
-    if focused {
+    if focused || overlay::is_open(app) {
         return;
     }
     tauri::async_runtime::spawn(async move {

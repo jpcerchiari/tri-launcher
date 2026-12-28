@@ -85,6 +85,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* O painel deixa o jogo aparecer. */
+  .overlay body {
+    background: transparent;
+  }
+
   h1,
   h2 {
     font-stretch: 125%;

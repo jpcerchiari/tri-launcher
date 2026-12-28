@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import * as api from "./api";
 import { keyFromButton, keyFromCode, keyLabel } from "./keys";
+import { Overlay } from "./Overlay";
 import { playSound } from "./sounds";
 
 vi.mock("./api");
@@ -68,6 +69,7 @@ const snapshot: api.Snapshot = {
   version: "0.2.0",
   can_update: true,
   friends: { enabled: false, code: null, friends: [], hosting: null },
+  overlay: null,
   update: { state: "none" },
 };
 
@@ -611,4 +613,42 @@ test("entra com a própria instância quando os mods são os mesmos", async () =
     expect(api.play).toHaveBeenCalledWith("mundo", { kind: "friend", target: "abcdef" }),
   );
   expect(api.copyFriend).not.toHaveBeenCalled();
+});
+
+test("o painel sobre o jogo mostra os amigos e entra no mundo escolhido", async () => {
+  const playing = { ...instance, id: "outra", name: "Outra" };
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    can_play: true,
+    instances: [instance, playing],
+    status: { outra: "running" },
+    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: "outra" },
+  });
+  vi.mocked(api.closeOverlay).mockResolvedValue();
+  vi.mocked(api.play).mockResolvedValue();
+  vi.mocked(api.friendEntry).mockResolvedValue({
+    world,
+    choices: [
+      { id: "outra", same: true },
+      { id: "mundo", same: false },
+    ],
+    copied: null,
+    mods: 2,
+    direct: [],
+  });
+  render(<Overlay />);
+  expect(await screen.findByText("1 online")).toBeTruthy();
+  expect(screen.getByText("Seus amigos podem entrar em Outra.")).toBeTruthy();
+  go("Entrar no mundo de Ana");
+  // Uma instância em execução não pode abrir de novo.
+  expect(await screen.findByText(/Feche o jogo/)).toBeTruthy();
+  const enter = screen.getByRole<HTMLButtonElement>("button", { name: "Entrar" });
+  expect(enter.disabled).toBe(true);
+  // Com a entrada aberta, Esc não fecha o painel.
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(api.closeOverlay).not.toHaveBeenCalled();
+  go("Mundo");
+  fireEvent.click(enter);
+  await vi.waitFor(() => expect(api.closeOverlay).toHaveBeenCalledOnce());
+  expect(api.play).toHaveBeenCalledWith("mundo", { kind: "friend", target: "abcdef" });
 });

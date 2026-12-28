@@ -40,6 +40,8 @@ export function JoinFriend(props: {
   progress?: Progress;
   run: Run;
   onClose: () => void;
+  /** O jogo começou a abrir. */
+  onEnter?: () => void;
 }) {
   const { friend, world, data } = props;
   const name = nameOf(friend);
@@ -66,6 +68,8 @@ export function JoinFriend(props: {
   const selected = picked ?? best;
   const direct = entry?.direct ?? [];
   const copying = selected === COPY;
+  const target = copying ? entry?.copied : selected;
+  const open = Boolean(target && data.status[target]);
 
   const enter = async () => {
     setBusy(true);
@@ -74,6 +78,7 @@ export function JoinFriend(props: {
       const id = copying ? await copyFriend(friend.id, entry!.copied, direct) : selected;
       await play(id, { kind: "friend", target: friend.id });
       props.onClose();
+      props.onEnter?.();
     } catch (e) {
       setFailure(String(e));
       setBusy(false);
@@ -109,7 +114,7 @@ export function JoinFriend(props: {
           <Button
             variant="primary"
             className="display h-12 w-full text-[15px] tabular-nums"
-            disabled={busy || !entry || !data.can_play}
+            disabled={busy || open || !entry || !data.can_play}
             onClick={() => void enter()}
           >
             {busy
@@ -118,6 +123,11 @@ export function JoinFriend(props: {
                 ? "Aceitar mods e entrar"
                 : "Entrar"}
           </Button>
+          {open && !busy && (
+            <p className="text-center text-[13px] text-muted">
+              Feche o jogo para entrar com esta instância.
+            </p>
+          )}
           {!data.can_play && (
             <p className="text-center text-[13px] text-muted">Requer uma conta Microsoft.</p>
           )}

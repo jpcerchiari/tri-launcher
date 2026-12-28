@@ -15,14 +15,14 @@ import { useSkin } from "../skins";
 import { Button } from "../ui";
 import type { Run } from "../useLauncher";
 
-function statusOf({ bond, online, world }: Friend) {
+export function statusOf({ bond, online, world }: Friend) {
   if (bond === "sent") return "Pedido enviado";
   if (world) return "Mundo aberto";
   return online ? "Online" : "Offline";
 }
 
 /** Os que têm mundo aberto primeiro, depois os online. */
-function byPresence(friends: Friend[]) {
+export function byPresence(friends: Friend[]) {
   const rank = ({ bond, online, world }: Friend) =>
     world ? 0 : online ? 1 : bond === "friend" ? 2 : 3;
   return friends.toSorted((a, b) => rank(a) - rank(b) || nameOf(a).localeCompare(nameOf(b)));
@@ -71,7 +71,7 @@ function Figure(props: {
   );
 }
 
-function Code({ code }: { code: string }) {
+export function Code({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     void navigator.clipboard.writeText(code).then(() => {

@@ -65,6 +65,7 @@ computador; a versão web não oferece o socket local.
 - **O código de amigo é uma chave pública**, guardada em `friends.json`. O nome e a skin são informados pelo outro lado, sem verificação; quem confirma a identidade é o código. O Minecraft ainda exige conta original para entrar no mundo.
 - **O recurso começa desativado**, porque mostra o IP aos amigos e usa os servidores públicos do iroh. Esses servidores têm limite de velocidade e são indicados para testes. Com muitos usuários, será preciso ter um retransmissor próprio.
 - **Mods de um amigo são identificados pelo hash.** O que está no Modrinth é baixado de lá; o resto só vem do computador dele depois que a pessoa vê a lista. Configurações não são copiadas, porque podem guardar senhas. Por isso, modpacks que dependem de scripts (KubeJS, CraftTweaker) devem ser instalados pelos dois.
+- **O painel sobre o jogo é uma janela do launcher, não um mod.** Um atalho do compositor executa `tri-launcher --overlay`, e o launcher aberto mostra ou esconde o painel. Ele usa o protocolo layer-shell do Wayland, que existe no Hyprland, no Sway e no KDE, mas não no GNOME. A `libgtk-layer-shell` é carregada em tempo de execução: sem ela, o launcher funciona e o painel não aparece nas preferências. O painel é destruído ao fechar, para devolver a memória ao jogo.
 
 ## Teste sem conta
 

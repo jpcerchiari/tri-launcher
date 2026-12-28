@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Permissões da janela principal",
-  "windows": ["main"],
+  "description": "Permissões da janela principal e do painel sobre o jogo",
+  "windows": ["main", "overlay"],
   "permissions": [
     "core:default",
     "core:window:allow-close",

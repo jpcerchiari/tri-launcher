@@ -244,6 +244,8 @@ export interface Snapshot {
   version: string;
   can_update: boolean;
   friends: FriendsView;
+  /** Comando do painel sobre o jogo; `null` se o sistema não o permite. */
+  overlay: string | null;
   update: Update;
 }
 
@@ -368,6 +370,8 @@ export const setBackground = (id: string, file: string) =>
   invoke<void>("set_background", { id, file, biome: null });
 export const setBiome = (id: string, biome: string) =>
   invoke<void>("set_background", { id, file: null, biome });
+export const closeOverlay = () => invoke<void>("close_overlay");
+export const showLauncher = () => invoke<void>("show_launcher");
 export const setFriends = (enabled: boolean) => invoke<void>("set_friends", { enabled });
 export const addFriend = (code: string) => invoke<void>("add_friend", { code });
 export const acceptFriend = (id: string) => invoke<void>("accept_friend", { id });

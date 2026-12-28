@@ -113,7 +113,7 @@ const cardClass =
   "flex w-full items-center gap-3 rounded-lg border bg-[#07090c]/60 p-2 text-left text-white transition enabled:hover:border-white/50 enabled:active:scale-[0.98]";
 
 /** Rosto da skin, recortado da textura de 64 pixels. */
-function Face({ uuid }: { uuid: string | null }) {
+export function Face({ uuid }: { uuid: string | null }) {
   const skin = useSkin(uuid)?.skin;
   if (!skin) return <Icon kind="friend" src={null} />;
   return (

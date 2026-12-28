@@ -6141,8 +6141,10 @@ dependencies = [
 name = "tri-launcher"
 version = "0.6.0"
 dependencies = [
+ "gtk",
  "ksni",
  "launcher-core",
+ "libloading",
  "notify-rust",
  "percent-encoding",
  "serde",
