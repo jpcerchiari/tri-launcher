@@ -47,13 +47,13 @@ impl Format {
             None
         } else {
             // A 1.13 ainda não informava o número dentro do jogo.
-            Some(
-                read_data_version(installed.client_jar())?.unwrap_or(match version.id.as_str() {
+            Some(read_data_version(installed.client_jar())?.unwrap_or(
+                match installed.minecraft.as_str() {
                     "1.13.1" => 1628,
                     "1.13.2" => 1631,
                     _ => 1519,
-                }),
-            )
+                },
+            ))
         };
         Ok(Self {
             data_version,

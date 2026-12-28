@@ -68,6 +68,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
             commands::versions,
+            commands::loader_versions,
             commands::set_theme,
             commands::set_config,
             commands::create_instance,

@@ -38,7 +38,7 @@ pub enum Check {
     Hash,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Progress {
     pub done_files: u64,
     pub total_files: u64,
@@ -65,21 +65,28 @@ impl Downloader {
     }
 
     pub async fn json<T: DeserializeOwned>(&self, url: &str) -> Result<T> {
+        parse(url, &self.bytes(url).await?)
+    }
+
+    pub async fn text(&self, url: &str) -> Result<String> {
+        Ok(String::from_utf8_lossy(&self.bytes(url).await?).into_owned())
+    }
+
+    async fn bytes(&self, url: &str) -> Result<Vec<u8>> {
         let mut attempt = 1;
-        let bytes = loop {
+        loop {
             let result = async {
                 let response = self.client.get(url).send().await?;
                 response.error_for_status()?.bytes().await
             }
             .await;
             match result {
-                Ok(bytes) => break bytes,
+                Ok(bytes) => return Ok(bytes.into()),
                 Err(e) if attempt < ATTEMPTS && is_transient(&e) => backoff(attempt).await,
                 Err(e) => return Err(e.into()),
             }
             attempt += 1;
-        };
-        parse(url, &bytes)
+        }
     }
 
     /// Baixa um JSON para o disco (se preciso) e o interpreta.
@@ -226,6 +233,12 @@ async fn is_valid(job: &Job, check: Check) -> Result<bool> {
         }
         _ => Ok(true),
     }
+}
+
+pub(crate) async fn sha1_of(path: &Path) -> Result<String> {
+    let mut hasher = Sha1::new();
+    hash_into(&mut hasher, path).await?;
+    Ok(hex(hasher))
 }
 
 async fn hash_into(hasher: &mut Sha1, path: &Path) -> Result<u64> {

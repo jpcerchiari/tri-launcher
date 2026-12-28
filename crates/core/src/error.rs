@@ -36,6 +36,8 @@ pub enum Error {
     NoRuntime(String),
     #[error("esta versão do Minecraft precisa do programa xrandr; no Arch, instale xorg-xrandr")]
     MissingXrandr,
+    #[error("a instalação do loader falhou em {step}: {details}")]
+    LoaderInstall { step: String, details: String },
     #[error("a instância não existe mais")]
     UnknownInstance,
     #[error("dê um nome à instância")]

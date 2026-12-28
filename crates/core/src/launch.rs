@@ -217,6 +217,7 @@ mod tests {
     fn build(version: &str, options: &Options) -> Vec<String> {
         let version: Version = serde_json::from_str(version).unwrap();
         let installed = Installed {
+            minecraft: "1.8.9".into(),
             version,
             java: "java".into(),
             classpath: vec!["/d/a.jar".into(), "/d/b.jar".into()],

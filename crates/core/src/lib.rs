@@ -9,6 +9,7 @@ pub mod install;
 pub mod instances;
 pub mod keys;
 pub mod launch;
+pub mod loaders;
 pub mod logs;
 pub mod paths;
 pub mod runtime;

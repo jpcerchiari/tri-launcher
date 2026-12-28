@@ -13,6 +13,7 @@ use crate::{
     download::{Check, Downloader, Job, Progress},
     error::IoContext,
     files,
+    loaders::{self, Loader},
     paths::{Paths, safe_join},
     runtime,
     version::{AssetIndex, MANIFEST_URL, Manifest, ManifestEntry, RemoteFile, Version, allowed},
@@ -24,12 +25,15 @@ const ASSETS_URL: &str = "https://resources.download.minecraft.net";
 pub enum Stage {
     Java,
     Game,
+    Loader,
     Assets,
 }
 
 /// Uma versão pronta para abrir.
 #[derive(Debug, Clone)]
 pub struct Installed {
+    /// Versão do Minecraft; com um loader, `version.id` é outro nome.
+    pub minecraft: String,
     pub version: Version,
     pub java: PathBuf,
     pub classpath: Vec<PathBuf>,
@@ -68,11 +72,12 @@ pub async fn install(
     downloader: &Downloader,
     paths: &Paths,
     entry: &ManifestEntry,
+    loader: Option<&Loader>,
     check: Check,
     on_progress: &(dyn Fn(Stage, Progress) + Sync),
 ) -> Result<Installed> {
     let version_dir = paths.version_dir(&entry.id)?;
-    let version: Version = downloader
+    let mut version: Version = downloader
         .json_file(
             &Job {
                 url: entry.url.clone(),
@@ -103,17 +108,40 @@ pub async fn install(
         .as_ref()
         .ok_or_else(|| missing("o jogo"))?
         .client;
-    let client_path = version_dir.join(format!("{}.jar", entry.id));
-    let mut jobs = vec![job(client, client_path.clone())];
+    let mut client_path = version_dir.join(format!("{}.jar", entry.id));
+    downloader
+        .all(&[job(client, client_path.clone())], check, &|p| {
+            on_progress(Stage::Game, p);
+        })
+        .await?;
+    if let Some(loader) = loader {
+        on_progress(Stage::Loader, Progress::default());
+        let context = loaders::Context {
+            downloader,
+            paths,
+            java: &java,
+            client_jar: &client_path,
+            minecraft: &entry.id,
+            check,
+        };
+        let overlay = loaders::prepare(&context, loader).await?;
+        let id = loaders::version_id(loader, &entry.id);
+        // O Forge exige que o jar do jogo tenha o nome da versão aberta.
+        let link = paths.version_dir(&id)?.join(format!("{id}.jar"));
+        link_or_copy(&client_path, &link)?;
+        client_path = link;
+        overlay.apply(&mut version, id);
+    }
+
+    let mut jobs = Vec::new();
     let mut classpath = Vec::new();
     let mut native_jars = Vec::new();
     for library in version.libraries.iter().filter(|l| allowed(&l.rules, &[])) {
-        if let Some(file) = library.artifact() {
-            let path = safe_join(&paths.libraries(), &file.path)?;
-            if !classpath.contains(&path) {
-                jobs.push(job(&file.file, path.clone()));
-                classpath.push(path);
-            }
+        if let Some(path) = loaders::library_path(library, &paths.libraries())?
+            && !classpath.contains(&path)
+        {
+            jobs.extend(loaders::library_job(library, &paths.libraries())?);
+            classpath.push(path);
         }
         if let Some(file) = library.native() {
             let path = safe_join(&paths.libraries(), &file.path)?;
@@ -189,6 +217,7 @@ pub async fn install(
     }
 
     Ok(Installed {
+        minecraft: entry.id.clone(),
         java,
         classpath,
         natives,

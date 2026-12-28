@@ -230,6 +230,7 @@ async fn prepare(app: &AppHandle, instance: &Instance) -> Result<Installed> {
         let stage = match stage {
             Stage::Java => "java",
             Stage::Game => "game",
+            Stage::Loader => "loader",
             Stage::Assets => "assets",
         };
         let mut last = last.lock().unwrap();
@@ -249,7 +250,15 @@ async fn prepare(app: &AppHandle, instance: &Instance) -> Result<Installed> {
             },
         );
     };
-    install(&state.downloader, &state.paths, entry, Check::Size, &report).await
+    install(
+        &state.downloader,
+        &state.paths,
+        entry,
+        instance.loader.as_ref(),
+        Check::Size,
+        &report,
+    )
+    .await
 }
 
 async fn play_installed(

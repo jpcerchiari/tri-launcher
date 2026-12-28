@@ -7,6 +7,7 @@ use launcher_core::{
     install::{install, manifest},
     instances::Instances,
     launch::{Options, Session, launch},
+    loaders::{Kind, Loader, versions},
     logs::LogParser,
     paths::Paths,
 };
@@ -16,8 +17,12 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let (Some(id), Some(root)) = (args.next(), args.next()) else {
-        return Err("uso: demo <versão> <pasta>".into());
+        return Err("uso: demo <versão> <pasta> [fabric|quilt|neoforge|forge] [mod.jar...]".into());
     };
+    let kind: Option<Kind> = args
+        .next()
+        .map(|kind| serde_json::from_value(kind.into()))
+        .transpose()?;
     let paths = Paths::new(root);
     let downloader = Downloader::new()?;
     let list = manifest(&downloader, &paths).await?;
@@ -26,8 +31,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .find(|v| v.id == id)
         .ok_or("versão não encontrada")?;
+    let loader = match kind {
+        Some(kind) => {
+            let all = versions(&downloader, kind, &id).await?;
+            let best = all.iter().find(|v| v.stable).or(all.first());
+            Some(Loader {
+                kind,
+                version: best.ok_or("sem versão do loader")?.version.clone(),
+            })
+        }
+        None => None,
+    };
+    eprintln!("loader: {loader:?}");
     let started = std::time::Instant::now();
-    let installed = install(&downloader, &paths, entry, Check::Size, &|_, _| {}).await?;
+    let installed = install(
+        &downloader,
+        &paths,
+        entry,
+        loader.as_ref(),
+        Check::Size,
+        &|_, _| {},
+    )
+    .await?;
     eprintln!("instalado em {:.1?}", started.elapsed());
 
     let config = GameConfig {
@@ -37,8 +62,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..GameConfig::default()
     };
     let instances = Instances::new(paths.root.join("instances"));
-    let mut instance = instances.create(&id, &id, &config)?;
+    let mut instance = instances.create(&id, &id, loader, &config)?;
     instances.first_run(&mut instance, &installed, &config)?;
+
+    let mods = instances.game_dir(&instance.id)?.join("mods");
+    std::fs::create_dir_all(&mods)?;
+    for file in args.map(std::path::PathBuf::from) {
+        std::fs::copy(&file, mods.join(file.file_name().ok_or("mod inválido")?))?;
+    }
 
     let session = Session {
         username: "Demo".into(),

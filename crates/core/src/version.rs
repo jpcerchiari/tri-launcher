@@ -48,7 +48,7 @@ pub struct Version {
     pub logging: Option<Logging>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Arguments {
     pub game: Vec<Argument>,
@@ -57,7 +57,7 @@ pub struct Arguments {
     pub default_user_jvm: Vec<Argument>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Argument {
     Plain(String),
@@ -68,14 +68,14 @@ pub enum Argument {
     },
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum OneOrMany {
     One(String),
     Many(Vec<String>),
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Rule {
     pub action: Action,
     pub os: Option<OsRule>,
@@ -83,20 +83,20 @@ pub struct Rule {
     pub features: HashMap<String, bool>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Action {
     Allow,
     Disallow,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OsRule {
     pub name: Option<String>,
     pub arch: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Library {
     pub name: String,
     pub downloads: Option<LibraryDownloads>,
@@ -104,23 +104,37 @@ pub struct Library {
     pub rules: Vec<Rule>,
     #[serde(default)]
     pub natives: HashMap<String, String>,
+    /// Repositório maven, no formato usado pelos loaders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha1: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// Falso em bibliotecas que o Forge antigo só usa no servidor.
+    #[serde(default = "yes", rename = "clientreq")]
+    pub client_req: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LibraryDownloads {
     pub artifact: Option<LibraryFile>,
     #[serde(default)]
     pub classifiers: HashMap<String, LibraryFile>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LibraryFile {
     pub path: String,
     #[serde(flatten)]
     pub file: RemoteFile,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemoteFile {
     pub url: String,
     pub sha1: String,

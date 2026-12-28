@@ -14,6 +14,7 @@ use crate::{
     error::IoContext,
     files,
     install::Installed,
+    loaders::Loader,
     paths::safe_join,
 };
 
@@ -24,6 +25,8 @@ pub struct Instance {
     pub id: String,
     pub name: String,
     pub version: String,
+    #[serde(default)]
+    pub loader: Option<Loader>,
     #[serde(default)]
     pub memory_mb: Option<u32>,
     #[serde(default)]
@@ -84,11 +87,18 @@ impl Instances {
         Ok(instance)
     }
 
-    pub fn create(&self, name: &str, version: &str, config: &GameConfig) -> Result<Instance> {
+    pub fn create(
+        &self,
+        name: &str,
+        version: &str,
+        loader: Option<Loader>,
+        config: &GameConfig,
+    ) -> Result<Instance> {
         let instance = Instance {
             id: self.free_id(name)?,
             name: name.trim().to_owned(),
             version: version.to_owned(),
+            loader,
             memory_mb: config.memory_mb,
             jvm_args: config.jvm_args.clone(),
             last_played: None,
@@ -227,8 +237,12 @@ mod tests {
             memory_mb: Some(4096),
             ..GameConfig::default()
         };
-        let a = all.create("Survival São João!", "26.4.1", &config).unwrap();
-        let b = all.create("Survival São João", "1.8.9", &config).unwrap();
+        let a = all
+            .create("Survival São João!", "26.4.1", None, &config)
+            .unwrap();
+        let b = all
+            .create("Survival São João", "1.8.9", None, &config)
+            .unwrap();
         assert_eq!(
             (a.id.as_str(), b.id.as_str()),
             ("survival-são-joão", "survival-são-joão-2")
@@ -260,12 +274,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let all = Instances::new(dir.path());
         assert!(matches!(
-            all.create("  ", "1.8.9", &GameConfig::default()),
+            all.create("  ", "1.8.9", None, &GameConfig::default()),
             Err(Error::EmptyName)
         ));
         assert!(all.get("../fora").is_err());
         let id = all
-            .create("../..", "1.8.9", &GameConfig::default())
+            .create("../..", "1.8.9", None, &GameConfig::default())
             .unwrap()
             .id;
         assert_eq!(id, "instancia");

@@ -1,8 +1,14 @@
 use std::{collections::HashMap, process::Command};
 
 use launcher_core::{
-    accounts::AccountList, config::GameConfig, files, install::manifest, instances::Instance,
-    settings::Theme, version::Manifest,
+    accounts::AccountList,
+    config::GameConfig,
+    files,
+    install::manifest,
+    instances::Instance,
+    loaders::{self, Kind, Loader, LoaderVersion},
+    settings::Theme,
+    version::Manifest,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -56,6 +62,17 @@ pub async fn versions(state: State<'_, AppState>) -> Reply<Manifest> {
 }
 
 #[tauri::command]
+pub async fn loader_versions(
+    state: State<'_, AppState>,
+    kind: Kind,
+    minecraft: String,
+) -> Reply<Vec<LoaderVersion>> {
+    loaders::versions(&state.downloader, kind, &minecraft)
+        .await
+        .map_err(text)
+}
+
+#[tauri::command]
 pub fn set_theme(state: State<'_, AppState>, theme: Theme) -> Reply<()> {
     let mut settings = state.settings.lock().unwrap();
     let mut updated = settings.clone();
@@ -76,11 +93,12 @@ pub fn create_instance(
     state: State<'_, AppState>,
     name: String,
     version: String,
+    loader: Option<Loader>,
 ) -> Reply<String> {
     let config = state.config().map_err(text)?;
     let instance = state
         .instances
-        .create(&name, &version, &config)
+        .create(&name, &version, loader, &config)
         .map_err(text)?;
     games::changed(&app);
     Ok(instance.id)
