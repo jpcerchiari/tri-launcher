@@ -69,7 +69,7 @@ export interface Account {
 }
 
 export interface Bedrock {
-  engine: "umu" | "command";
+  engine: "managed" | "umu" | "command";
   exe: string;
   proton: string;
   command: string;
@@ -99,7 +99,7 @@ export interface Snapshot {
 
 export interface Progress {
   id: string;
-  stage: "java" | "game" | "loader" | "assets" | "content";
+  stage: "java" | "game" | "loader" | "assets" | "content" | "engine" | "bedrock";
   done: number;
   total: number;
   bytes: number;
@@ -116,6 +116,7 @@ export const saveTheme = (theme: Theme) => invoke<void>("set_theme", { theme });
 export const saveSounds = (sounds: boolean) => invoke<void>("set_sounds", { sounds });
 export const saveBedrock = (bedrock: Bedrock) => invoke<void>("set_bedrock", { bedrock });
 export const playBedrock = () => invoke<void>("play_bedrock");
+export const installBedrock = () => invoke<void>("install_bedrock");
 export const pickBedrock = (folder: boolean) =>
   invoke<string | null>("pick_bedrock", { folder });
 export const importBedrock = () => invoke<Imported[]>("import_bedrock");

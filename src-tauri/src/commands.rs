@@ -53,7 +53,7 @@ pub fn snapshot(state: State<'_, AppState>) -> Reply<Snapshot> {
     let settings = state.settings.lock().unwrap().clone();
     Ok(Snapshot {
         sounds: settings.sounds,
-        bedrock_missing: settings.bedrock.missing(),
+        bedrock_missing: settings.bedrock.missing(&state.managed),
         bedrock: settings.bedrock,
         protons: bedrock::protons(),
         tiling: is_tiling(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()),
@@ -119,6 +119,11 @@ pub fn play_bedrock(app: AppHandle) {
     games::play_bedrock(&app);
 }
 
+#[tauri::command]
+pub fn install_bedrock(app: AppHandle) {
+    games::install_bedrock(&app);
+}
+
 /// Escolhe o executável ou a pasta do prefixo. `None` se for cancelado.
 #[tauri::command(async)]
 pub fn pick_bedrock(app: AppHandle, folder: bool) -> Option<String> {
@@ -140,7 +145,7 @@ pub fn import_bedrock(app: AppHandle, state: State<'_, AppState>) -> Reply<Vec<I
         .file()
         .add_filter("Pacotes e mundos", &["mcpack", "mcaddon", "mcworld"])
         .blocking_pick_files();
-    let bedrock = state.settings.lock().unwrap().bedrock.clone();
+    let bedrock = state.bedrock();
     let _reservation = reserve(&app, games::BEDROCK)?;
     let mut done = Vec::new();
     for file in picked.into_iter().flatten() {

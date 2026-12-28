@@ -2,12 +2,15 @@
 
 use std::{
     collections::{HashMap, VecDeque},
+    process::Stdio,
     sync::{Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
 use launcher_core::{
     Error, Result,
+    bedrock::Engine,
+    bedrock_engine::{Managed, Step, error_line},
     download::{Check, Progress},
     install::{Installed, Stage, install, manifest},
     instances::Instance,
@@ -320,16 +323,74 @@ pub const BEDROCK: &str = "@bedrock";
 
 pub fn play_bedrock(app: &AppHandle) {
     run(app, BEDROCK.to_owned(), |app, id, stop| async move {
-        let bedrock = app
-            .state::<AppState>()
-            .settings
-            .lock()
-            .unwrap()
-            .bedrock
-            .clone();
-        let child = bedrock.launch()?;
+        let state = app.state::<AppState>();
+        let child = state.bedrock().launch(&state.managed)?;
         Ok(watch(&app, &id, "Bedrock", child, stop, LogParser::plain).await)
     });
+}
+
+/// Instala ou atualiza o Bedrock: motor, login na Microsoft e jogo.
+pub fn install_bedrock(app: &AppHandle) {
+    run(app, BEDROCK.to_owned(), |app, id, _stop| async move {
+        let state = app.state::<AppState>();
+        let send = reporter(&app, &id);
+        state
+            .managed
+            .fetch(&state.downloader, &|p| send("engine", p))
+            .await?;
+        for step in [Step::Login, Step::Setup] {
+            let mut child = state.managed.run(step)?;
+            let _group = ProcessGroup(child.id());
+            let output = child
+                .stdout
+                .take()
+                .map(|s| pump(&app, &id, LogParser::plain(), s));
+            let errors = child
+                .stderr
+                .take()
+                .map(|s| pump(&app, &id, LogParser::plain(), s));
+            let status = loop {
+                tokio::select! {
+                    status = child.wait() => break status,
+                    () = tokio::time::sleep(Duration::from_secs(2)) => {
+                        let managed = state.managed.clone();
+                        let size = tokio::task::spawn_blocking(move || managed.size());
+                        send("bedrock", Progress {
+                            done_bytes: size.await.unwrap_or_default(),
+                            ..Progress::default()
+                        });
+                    }
+                }
+            };
+            for task in [output, errors].into_iter().flatten() {
+                let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
+            }
+            if !status.is_ok_and(|status| status.success()) {
+                let log = state.games.log(&id);
+                let reason = log.iter().rev().find_map(|line| error_line(line));
+                return Ok(Some(
+                    reason
+                        .unwrap_or("A instalação parou sem dizer o motivo.")
+                        .to_owned(),
+                ));
+            }
+        }
+        Ok(None)
+    });
+}
+
+/// Encerra os processos da instalação quando ela é cancelada.
+struct ProcessGroup(Option<u32>);
+
+impl Drop for ProcessGroup {
+    fn drop(&mut self) {
+        if let Some(pid) = self.0 {
+            let _ = std::process::Command::new("kill")
+                .args(["-TERM", "--", &format!("-{pid}")])
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
 }
 
 /// Acompanha o jogo até ele fechar. Devolve a mensagem de erro, se houver.
@@ -356,6 +417,9 @@ async fn watch(
         status = child.wait() => status,
         _ = stop => {
             stopped_by_user = true;
+            if id == BEDROCK && state.bedrock().engine == Engine::Managed {
+                close_managed(&state.managed, &mut child).await;
+            }
             terminate(&mut child, id == BEDROCK).await
         }
     };
@@ -371,6 +435,17 @@ async fn watch(
         Ok(_) => Some("O jogo fechou com erro. O motivo costuma estar no log.".to_owned()),
         Err(e) => Some(e.to_string()),
     }
+}
+
+/// Pede para o Bedrock fechar por conta própria, para não perder o mundo.
+async fn close_managed(managed: &Managed, child: &mut Child) {
+    let asked = async {
+        if let Ok(mut close) = managed.run(Step::Close) {
+            let _ = close.wait().await;
+        }
+        let _ = child.wait().await;
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(45), asked).await;
 }
 
 /// Fecha o jogo. O Bedrock tem um grupo de processos próprio, com os do Wine.

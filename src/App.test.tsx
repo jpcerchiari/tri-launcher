@@ -193,6 +193,21 @@ test("navega pelo teclado e só toca sons quando ligados", async () => {
   await vi.waitFor(() => expect(playSound).toHaveBeenCalledWith("error"));
 });
 
+test("instala o Bedrock quando falta", async () => {
+  vi.mocked(api.installBedrock).mockResolvedValue();
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    bedrock: { ...snapshot.bedrock, engine: "managed" },
+    bedrock_missing: "Instale",
+  });
+  render(<App />);
+  await screen.findByText("Nenhuma instância");
+  go("Bedrock");
+  fireEvent.click(await screen.findByRole("button", { name: "Instalar" }));
+  expect(api.installBedrock).toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Jogar" })).toBeNull();
+});
+
 test("importa pacotes de Bedrock", async () => {
   vi.mocked(api.importBedrock).mockResolvedValue([{ name: "Pacote X", kind: "world" }]);
   render(<App />);

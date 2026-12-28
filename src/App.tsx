@@ -103,7 +103,7 @@ export function App() {
           <GameConfigPage initial={data.config} totalMemoryMb={data.total_memory_mb} run={run} />
         );
       case "bedrock":
-        return <BedrockPage data={data} run={run} />;
+        return <BedrockPage data={data} progress={progress["@bedrock"]} run={run} />;
       case "preferences":
         return <Preferences data={data} run={run} theme={theme} onTheme={changeTheme} />;
     }

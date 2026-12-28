@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod bedrock;
+pub mod bedrock_engine;
 pub mod config;
 pub mod content;
 pub mod download;

@@ -12,6 +12,8 @@ use std::{
 
 use launcher_core::{
     accounts::{Accounts, Endpoints},
+    bedrock::{Bedrock, Engine},
+    bedrock_engine::Managed,
     config::GameConfig,
     content::Content,
     download::Downloader,
@@ -30,6 +32,7 @@ pub struct AppState {
     accounts: Accounts,
     instances: Instances,
     content: Content,
+    managed: Managed,
     games: games::Games,
     settings_path: PathBuf,
     settings: Mutex<Settings>,
@@ -41,6 +44,15 @@ pub struct AppState {
 impl AppState {
     fn config(&self) -> launcher_core::Result<GameConfig> {
         files::read_or_default(&self.config_path)
+    }
+
+    /// Preferências do Bedrock, com o prefixo do motor em uso.
+    fn bedrock(&self) -> Bedrock {
+        let mut bedrock = self.settings.lock().unwrap().bedrock.clone();
+        if bedrock.engine == Engine::Managed {
+            bedrock.prefix = self.managed.prefix().display().to_string();
+        }
+        bedrock
     }
 
     /// Guarda o último erro porque a janela pode não existir quando ele ocorre.
@@ -90,6 +102,7 @@ fn main() {
             commands::set_sounds,
             commands::set_bedrock,
             commands::play_bedrock,
+            commands::install_bedrock,
             commands::pick_bedrock,
             commands::import_bedrock,
             commands::apply_config,
@@ -119,6 +132,7 @@ fn main() {
             );
             let instances = Instances::new(paths.root.join("instances"));
             app.manage(AppState {
+                managed: Managed::new(&paths),
                 content: Content::new(&paths, downloader.clone(), instances.clone()),
                 instances,
                 paths,

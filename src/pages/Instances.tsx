@@ -20,6 +20,8 @@ const stages = {
   loader: "Instalando o loader",
   assets: "Baixando os recursos",
   content: "Baixando conteúdo",
+  engine: "Baixando o motor do Bedrock",
+  bedrock: "Instalando o Bedrock",
 };
 
 export const loaderNames: Record<LoaderKind, string> = {

@@ -14,7 +14,12 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tokio::process::{Child, Command};
 
-use crate::{Error, Result, error::IoContext, launch::in_path};
+use crate::{
+    Error, Result,
+    bedrock_engine::{Managed, Step},
+    error::IoContext,
+    launch::in_path,
+};
 
 /// Limite do conteúdo descompactado, contra arquivos feitos para encher o disco.
 const MAX_BYTES: u64 = 8 << 30;
@@ -22,8 +27,10 @@ const MAX_BYTES: u64 = 8 << 30;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Engine {
-    /// `umu-run` com o Proton escolhido.
+    /// O BedrockOnLinux, instalado e atualizado pelo launcher.
     #[default]
+    Managed,
+    /// `umu-run` com o Proton escolhido e um jogo já instalado.
     Umu,
     /// Outro launcher de Bedrock, aberto por um comando.
     Command,
@@ -70,8 +77,11 @@ impl PackKind {
 
 impl Bedrock {
     /// O que falta para abrir o jogo, se faltar algo.
-    pub fn missing(&self) -> Option<&'static str> {
+    pub fn missing(&self, managed: &Managed) -> Option<&'static str> {
         match self.engine {
+            Engine::Managed if !managed.installed() => {
+                Some("Instale o jogo com a conta Microsoft que o comprou.")
+            }
             Engine::Umu if self.exe.trim().is_empty() => {
                 Some("Escolha o Minecraft.Windows.exe do jogo instalado.")
             }
@@ -84,11 +94,12 @@ impl Bedrock {
         }
     }
 
-    pub fn launch(&self) -> Result<Child> {
-        if let Some(missing) = self.missing() {
+    pub fn launch(&self, managed: &Managed) -> Result<Child> {
+        if let Some(missing) = self.missing(managed) {
             return Err(Error::BedrockSetup(missing));
         }
         let mut command = match self.engine {
+            Engine::Managed => return managed.run(Step::Play),
             Engine::Umu => {
                 let exe = Path::new(&self.exe);
                 let mut command = Command::new("umu-run");

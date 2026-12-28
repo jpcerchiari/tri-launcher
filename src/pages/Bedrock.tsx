@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useState } from "react";
 import {
   type Bedrock,
   type Imported,
+  type Progress,
   type Snapshot,
   importBedrock,
+  installBedrock,
   pickBedrock,
   playBedrock,
   saveBedrock,
@@ -21,11 +24,31 @@ const kinds: Record<Imported["kind"], string> = {
   world: "mundo",
 };
 
-export function BedrockPage({ data, run }: { data: Snapshot; run: Run }) {
+const size = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+
+export function BedrockPage({
+  data,
+  progress,
+  run,
+}: {
+  data: Snapshot;
+  progress: Progress | undefined;
+  run: Run;
+}) {
   const [imported, setImported] = useState<Imported[]>([]);
   const status = data.status[ID];
   const error = data.errors[ID];
   const { bedrock } = data;
+  const managed = bedrock.engine === "managed";
+  const [line, setLine] = useState("");
+  useEffect(() => {
+    const log = listen<{ id: string; lines: string[] }>("log", ({ payload }) => {
+      const last = payload.lines.at(-1);
+      // O motor começa cada linha com o nível dela.
+      if (payload.id === ID && last) setLine(last.replace(/^(info|ok|warn|error)\s+/, ""));
+    });
+    return () => void log.then((stop) => stop());
+  }, []);
   const change = (part: Partial<Bedrock>) => run(saveBedrock({ ...bedrock, ...part }));
 
   return (
@@ -33,7 +56,19 @@ export function BedrockPage({ data, run }: { data: Snapshot; run: Run }) {
       <div className="mb-1 flex items-center justify-between gap-4">
         <h1 className="text-lg font-semibold">Bedrock</h1>
         {status ? (
-          <Button onClick={() => void run(stop(ID))}>Fechar</Button>
+          <Button onClick={() => void run(stop(ID))}>
+            {status === "running" ? "Fechar" : "Cancelar"}
+          </Button>
+        ) : managed && data.bedrock_missing ? (
+          <Button
+            variant="primary"
+            onClick={() => {
+              setLine("");
+              void run(installBedrock());
+            }}
+          >
+            Instalar
+          </Button>
         ) : (
           <Button
             variant="primary"
@@ -47,8 +82,21 @@ export function BedrockPage({ data, run }: { data: Snapshot; run: Run }) {
       <p className="mb-6 text-[13px] text-muted">
         {data.bedrock_missing ?? (bedrock.engine === "umu"
           ? "A versão do Windows, aberta com o Proton."
-          : "Aberto pelo comando escolhido abaixo.")}
+          : managed
+            ? "A versão do Windows, aberta com o BedrockOnLinux."
+            : "Aberto pelo comando escolhido abaixo.")}
       </p>
+      {status === "installing" && (
+        <div role="status" className="mb-6 rounded-lg border border-line p-3 text-[13px]">
+          <p>
+            {progress?.stage === "engine" ? "Baixando o motor" : "Instalando o Bedrock"}
+            {progress && `, ${size.format(progress.bytes / 1e9)} GB`}
+          </p>
+          <p className="truncate text-muted">
+            {line || "Entre com a conta que comprou o jogo quando a página da Microsoft abrir."}
+          </p>
+        </div>
+      )}
       {error && (
         <p role="alert" className="mb-6 text-[13px] text-danger">
           {error}
@@ -58,7 +106,7 @@ export function BedrockPage({ data, run }: { data: Snapshot; run: Run }) {
       <Section title="Pacotes e mundos">
         <Row label="Importar arquivos" hint=".mcpack, .mcaddon ou .mcworld">
           <Button
-            disabled={!!status || !bedrock.prefix}
+            disabled={!!status || (managed ? data.bedrock_missing !== null : !bedrock.prefix)}
             onClick={async () => setImported((await run(importBedrock())) ?? [])}
           >
             Escolher…
@@ -76,6 +124,7 @@ export function BedrockPage({ data, run }: { data: Snapshot; run: Run }) {
           label="Motor"
           value={bedrock.engine}
           options={[
+            { value: "managed", label: "Instalado pelo launcher" },
             { value: "umu", label: "umu com Proton" },
             { value: "command", label: "Outro launcher" },
           ]}
@@ -103,6 +152,15 @@ export function BedrockPage({ data, run }: { data: Snapshot; run: Run }) {
               onChange={(proton) => void change({ proton })}
             />
           </>
+        ) : managed ? (
+          <Row label="Versão do jogo" hint="Baixa a mais nova da Microsoft">
+            <Button
+              disabled={!!status || data.bedrock_missing !== null}
+              onClick={() => void run(installBedrock())}
+            >
+              Atualizar
+            </Button>
+          </Row>
         ) : (
           <Row label="Comando" htmlFor="bedrock-command">
             <input
@@ -115,13 +173,15 @@ export function BedrockPage({ data, run }: { data: Snapshot; run: Run }) {
             />
           </Row>
         )}
-        <PathRow
-          label="Prefixo"
-          hint="Pasta do Wine, onde ficam mundos e pacotes"
-          value={bedrock.prefix}
-          onPick={() => run(pickBedrock(true))}
-          onChange={(prefix) => void change({ prefix })}
-        />
+        {!managed && (
+          <PathRow
+            label="Prefixo"
+            hint="Pasta do Wine, onde ficam mundos e pacotes"
+            value={bedrock.prefix}
+            onPick={() => run(pickBedrock(true))}
+            onChange={(prefix) => void change({ prefix })}
+          />
+        )}
       </Section>
     </div>
   );
