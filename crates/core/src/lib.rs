@@ -1,3 +1,13 @@
 //! Lógica do launcher, sem dependência da interface.
 
+pub mod download;
+pub mod error;
+pub mod install;
+pub mod launch;
+pub mod logs;
+pub mod paths;
+pub mod runtime;
 pub mod settings;
+pub mod version;
+
+pub use error::{Error, Result};
