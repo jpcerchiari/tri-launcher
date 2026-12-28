@@ -33,6 +33,7 @@ const instance: api.Instance = {
   last_played: null,
   played: 0,
   background: null,
+  biome: null,
   new: true,
 };
 const hit: api.Hit = {
@@ -179,7 +180,7 @@ test("o boneco da página inicial abre a troca de conta", async () => {
   vi.mocked(api.setActiveAccount).mockResolvedValue();
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Ana" }));
-  fireEvent.click(screen.getByRole("radio", { name: "Bia" }));
+  fireEvent.click(screen.getByRole("button", { name: "Bia" }));
   expect(api.setActiveAccount).toHaveBeenCalledWith("b2");
   expect(screen.queryByRole("dialog")).toBeNull();
 });
@@ -437,6 +438,26 @@ test("troca a capa e o modelo da skin", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Remover capa" }));
   expect(await screen.findByText("Capa removida.")).toBeTruthy();
   expect(api.wearCape).toHaveBeenCalledWith(null);
+});
+
+test("cria uma instância com loader e paisagem", async () => {
+  vi.mocked(api.versions).mockResolvedValue({ versions: [{ id: "26.4.1", type: "release" }] });
+  vi.mocked(api.loaderVersions).mockImplementation(async (kind) =>
+    kind === "forge" ? [] : [{ version: "0.20.1", stable: true }],
+  );
+  vi.mocked(api.createInstance).mockResolvedValue("reino");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nova instância" }));
+  fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: "Reino" } });
+  expect(await screen.findByText("Indisponível")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Forge" }).disabled).toBe(true);
+  go("Fabric");
+  go("Neve");
+  go("Criar");
+  const loader = { kind: "fabric", version: "0.20.1" };
+  await vi.waitFor(() =>
+    expect(api.createInstance).toHaveBeenCalledWith("Reino", "26.4.1", loader, "neve"),
+  );
 });
 
 test("traduz teclas e botões para os nomes do jogo", () => {

@@ -292,6 +292,7 @@ mod tests {
             last_played: None,
             played: 0,
             background: None,
+            biome: None,
             new: false,
         };
         let target = dir.path().join("a.mrpack");

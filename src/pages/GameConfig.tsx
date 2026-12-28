@@ -1,11 +1,23 @@
-import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { type GameConfig, saveConfig } from "../api";
 import { actions, keyFromButton, keyFromCode, keyLabel } from "../keys";
 import type { Run } from "../useLauncher";
 import { Hero } from "../Hero";
+import { VideoPreview } from "../VideoPreview";
+import { fullscreenGlyph, tearGlyph, vsyncGlyph, windowGlyph } from "../glyphs";
 import { Keyboard } from "../Keyboard";
 import { sections } from "../scene";
-import { MemoryCard, Row, Section, SelectRow, SettingCard, Tabs, TextField, fill } from "../ui";
+import {
+  MemoryCard,
+  Row,
+  Section,
+  Segmented,
+  SelectRow,
+  SettingCard,
+  Tabs,
+  TextField,
+  fill,
+} from "../ui";
 
 const languages = [
   { value: "", label: "Padrão do jogo" },
@@ -17,12 +29,6 @@ const languages = [
   { value: "de_de", label: "Deutsch" },
   { value: "it_it", label: "Italiano" },
   { value: "ja_jp", label: "日本語" },
-];
-
-const toggles = [
-  { value: "", label: "Padrão do jogo" },
-  { value: "true", label: "Ativado" },
-  { value: "false", label: "Desativado" },
 ];
 
 const volumes = [
@@ -151,13 +157,33 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
       onChange={(value) => change({ [field]: value })}
     />
   );
-  const toggle = (label: string, field: "vsync" | "fullscreen") => (
-    <SelectRow
-      label={label}
-      value={config[field] === null ? "" : String(config[field])}
-      options={toggles}
-      onChange={(value) => change({ [field]: value === "" ? null : value === "true" })}
-    />
+  const choice = (
+    label: string,
+    field: "vsync" | "fullscreen",
+    fallback: boolean,
+    options: { value: boolean; label: string; icon: ReactNode }[],
+  ) => (
+    <div className="rounded-xl border border-line bg-card p-4">
+      <div className="mb-3 flex min-h-6 items-center justify-between gap-2 text-[13px] font-semibold text-muted">
+        {label}
+        {config[field] !== null && (
+          <button
+            type="button"
+            onClick={() => change({ [field]: null })}
+            aria-label={`${label}: voltar ao padrão`}
+            className="rounded px-1.5 py-0.5 text-xs font-normal transition-colors hover:bg-hover hover:text-text"
+          >
+            Padrão
+          </button>
+        )}
+      </div>
+      <Segmented
+        label={label}
+        value={config[field] ?? fallback}
+        options={options}
+        onChange={(value) => change({ [field]: value })}
+      />
+    </div>
   );
   const waitingLabel =
     actions.flatMap(({ items }) => items).find(([id]) => id === waitingId)?.[1] ?? null;
@@ -270,8 +296,26 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
           </>
         )}
         {tab === "video" && (
-          <>
-            <div className="mb-8 grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <div className="grid gap-4 md:sticky md:top-0">
+              <VideoPreview
+                fov={config.fov ?? 70}
+                chunks={config.render_distance ?? 12}
+                guiScale={config.gui_scale ?? 0}
+                fullscreen={config.fullscreen ?? false}
+              />
+              <div className="grid gap-4 lg:grid-cols-2">
+                {choice("Tela", "fullscreen", false, [
+                  { value: false, label: "Janela", icon: windowGlyph },
+                  { value: true, label: "Tela cheia", icon: fullscreenGlyph },
+                ])}
+                {choice("Sincronização vertical", "vsync", true, [
+                  { value: true, label: "Ativada", icon: vsyncGlyph },
+                  { value: false, label: "Desativada", icon: tearGlyph },
+                ])}
+              </div>
+            </div>
+            <div className="grid gap-4">
               {card("fov", {
                 label: "Campo de visão",
                 fallback: 70,
@@ -288,14 +332,6 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
                 step: 1,
                 format: (value) => `${value} chunks`,
               })}
-              {card("max_fps", {
-                label: "Limite de FPS",
-                fallback: 120,
-                min: 10,
-                max: 260,
-                step: 10,
-                format: (value) => (value === 260 ? "Ilimitado" : `${value} fps`),
-              })}
               {card("gui_scale", {
                 label: "Tamanho da interface",
                 fallback: 0,
@@ -304,18 +340,24 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
                 step: 1,
                 format: (value) => (value === 0 ? "Automático" : `${value}x`),
               })}
+              {card("max_fps", {
+                label: "Limite de FPS",
+                fallback: 120,
+                min: 10,
+                max: 260,
+                step: 10,
+                format: (value) => (value === 260 ? "Ilimitado" : `${value} fps`),
+              })}
+              <div className="rounded-xl border border-line bg-card">
+                <SelectRow
+                  label="Idioma"
+                  value={config.language ?? ""}
+                  options={languages}
+                  onChange={(value) => change({ language: value || null })}
+                />
+              </div>
             </div>
-            <Section title="Tela e idioma">
-              {toggle("Sincronização vertical", "vsync")}
-              {toggle("Tela cheia", "fullscreen")}
-              <SelectRow
-                label="Idioma"
-                value={config.language ?? ""}
-                options={languages}
-                onChange={(value) => change({ language: value || null })}
-              />
-            </Section>
-          </>
+          </div>
         )}
         {tab === "audio" && (
           <div className="grid grid-cols-4 gap-y-8 rounded-xl border border-line bg-card px-3 py-6 md:grid-cols-8">

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   type Account,
   type Cape,
@@ -13,55 +13,14 @@ import {
   wearCape,
   wearOutfit,
 } from "./api";
-import { BACK, HEIGHT, Stage, modelOf } from "./Player";
-import { type Model, drawPlayer, mysteryModel } from "./player";
+import { Portrait, Stage, useLook } from "./Player";
 import { useSkin, wore } from "./skins";
-import { Button, Tabs } from "./ui";
+import { Button, PickCard, Segmented, Studio, Tabs } from "./ui";
 
 const tabs = [
   { value: "skins", label: "Skins" },
   { value: "capes", label: "Capas" },
 ] as const;
-
-interface Look {
-  skin: string | null;
-  cape: string | null;
-  slim: boolean;
-}
-
-/** Boneco com a aparência pedida; sem ela, o misterioso. */
-function useLook(look: Look | null) {
-  const [model, setModel] = useState<Model | null>(null);
-  const { skin = null, cape = null, slim = false } = look ?? {};
-  const known = look !== null;
-  useEffect(() => {
-    if (typeof ResizeObserver === "undefined") return;
-    let open = true;
-    const next = known ? modelOf({ skin, cape, slim }) : Promise.resolve(mysteryModel());
-    next.then(
-      (value) => open && setModel(value),
-      () => {},
-    );
-    return () => {
-      open = false;
-    };
-  }, [known, skin, cape, slim]);
-  return model;
-}
-
-/** Retrato parado, desenhado só quando muda. */
-function Portrait({ look, back }: { look: Look; back?: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const model = useLook(look);
-  useEffect(() => {
-    const context = canvas.current?.getContext("2d");
-    if (!model || !context) return;
-    const { width, height } = context.canvas;
-    const pose = { yaw: back ? BACK : -0.42, pitch: 0.1, headYaw: 0, headPitch: 0 };
-    drawPlayer(context, width, height, height / HEIGHT, model, pose);
-  }, [model, back]);
-  return <canvas ref={canvas} width={200} height={280} aria-hidden="true" className="h-35 w-25" />;
-}
 
 /** Corpo do boneco, com braços de 4 ou 3 pixels. */
 function Figure({ arm }: { arm: number }) {
@@ -80,71 +39,10 @@ function Figure({ arm }: { arm: number }) {
   );
 }
 
-function ModelPicker(props: {
-  slim: boolean;
-  disabled: boolean;
-  onChange: (slim: boolean) => void;
-}) {
-  const group = useId();
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Modelo"
-      className="grid w-full grid-cols-2 gap-1 rounded-lg bg-white/8 p-1"
-    >
-      {[
-        { slim: false, label: "Clássico", arm: 4 },
-        { slim: true, label: "Slim", arm: 3 },
-      ].map(({ slim, label, arm }) => (
-        <label
-          key={label}
-          className="flex h-12 cursor-pointer items-center justify-center gap-2.5 rounded-md text-[13px] font-semibold text-white/65 transition-colors hover:text-white has-checked:bg-white/16 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-white"
-        >
-          <input
-            type="radio"
-            name={group}
-            className="sr-only"
-            checked={props.slim === slim}
-            disabled={props.disabled}
-            onChange={() => props.onChange(slim)}
-          />
-          <Figure arm={arm} />
-          {label}
-        </label>
-      ))}
-    </div>
-  );
-}
-
-function Card(props: {
-  title: string;
-  used: boolean;
-  selected: boolean;
-  onSelect: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        aria-label={props.title}
-        aria-pressed={props.selected}
-        onClick={props.onSelect}
-        className="relative flex w-full flex-col items-center rounded-xl border-2 border-white/10 bg-white/5 px-2 pt-3 pb-2.5 transition-colors hover:border-white/40 aria-pressed:border-accent"
-      >
-        {props.children}
-        <span className="mt-2 w-full truncate text-center text-[13px] font-semibold">
-          {props.title}
-        </span>
-        {props.used && (
-          <span className="absolute top-2 right-2 rounded bg-accent px-1.5 py-0.5 text-[11px] font-bold text-on-accent">
-            Em uso
-          </span>
-        )}
-      </button>
-    </li>
-  );
-}
+const models = [
+  { value: false, label: "Clássico", icon: <Figure arm={4} /> },
+  { value: true, label: "Slim", icon: <Figure arm={3} /> },
+];
 
 function Empty({ children }: { children: ReactNode }) {
   return (
@@ -161,7 +59,6 @@ const grid =
 export function Wardrobe(props: { account: Account | undefined; onClose: () => void }) {
   const { account } = props;
   const uuid = account?.uuid ?? null;
-  const ref = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]["value"]>("skins");
   const [outfits, setOutfits] = useState<Outfit[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -187,7 +84,6 @@ export function Wardrobe(props: { account: Account | undefined; onClose: () => v
   };
   const model = useLook(outfit || current ? look : null);
 
-  useEffect(() => ref.current?.showModal(), []);
   const load = () => listOutfits().then(setOutfits);
   const fail = (e: unknown) => setMessage({ text: String(e), bad: true });
   useEffect(() => {
@@ -239,14 +135,23 @@ export function Wardrobe(props: { account: Account | undefined; onClose: () => v
   };
 
   return (
-    <dialog
-      ref={ref}
-      aria-label="Aparência"
+    <Studio
+      label="Aparência"
       onClose={props.onClose}
-      className="on-dark size-full max-h-none max-w-none bg-[#0b0e13] text-white backdrop:bg-transparent"
-    >
-      <div className="mx-auto flex size-full max-w-6xl flex-col gap-6 overflow-y-auto p-7 md:flex-row md:overflow-hidden">
-        <div className="flex shrink-0 flex-col items-center gap-3 md:w-72">
+      header={
+        <Tabs
+          label="Aparência"
+          value={tab}
+          tabs={tabs}
+          onChange={(next) => {
+            setTab(next);
+            setMessage(null);
+          }}
+        />
+      }
+      side={
+        <>
+          {" "}
           <Stage
             model={model}
             back={tab === "capes"}
@@ -284,8 +189,10 @@ export function Wardrobe(props: { account: Account | undefined; onClose: () => v
               </p>
               {outfit ? (
                 <>
-                  <ModelPicker
-                    slim={outfit.slim}
+                  <Segmented
+                    label="Modelo"
+                    value={outfit.slim}
+                    options={models}
                     disabled={busy !== null}
                     onChange={(slim) => void act("slim", () => setOutfitSlim(outfit.id, slim))}
                   />
@@ -336,132 +243,124 @@ export function Wardrobe(props: { account: Account | undefined; onClose: () => v
               )}
             </>
           )}
-        </div>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="mb-4 flex items-start justify-between gap-4">
-            <Tabs
-              label="Aparência"
-              value={tab}
-              tabs={tabs}
-              onChange={(next) => {
-                setTab(next);
-                setMessage(null);
-              }}
+        </>
+      }
+    >
+      {" "}
+      {tab === "skins" && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Button
+            variant="glass"
+            className="h-11"
+            disabled={busy !== null}
+            onClick={() => void act("pick", pickOutfits)}
+          >
+            Importar PNG
+          </Button>
+          <form
+            className="flex min-w-60 flex-1 gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void act("player", async () => {
+                const id = await outfitOfPlayer(player);
+                setPlayer("");
+                return id;
+              });
+            }}
+          >
+            <input
+              aria-label="Nome do jogador"
+              placeholder="Importar pelo nome do jogador"
+              value={player}
+              maxLength={16}
+              spellCheck={false}
+              onChange={(e) => setPlayer(e.target.value)}
+              className="h-11 min-w-0 flex-1 rounded-md border border-white/25 bg-[#07090c]/65 px-4 text-[14px] placeholder:text-white/65"
             />
-            <Button variant="glass" onClick={() => ref.current?.close()}>
-              Fechar
-            </Button>
-          </div>
-          {tab === "skins" && (
-            <div className="mb-4 flex flex-wrap gap-2">
-              <Button
-                variant="glass"
-                className="h-11"
-                disabled={busy !== null}
-                onClick={() => void act("pick", pickOutfits)}
-              >
-                Importar PNG
-              </Button>
-              <form
-                className="flex min-w-60 flex-1 gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void act("player", async () => {
-                    const id = await outfitOfPlayer(player);
-                    setPlayer("");
-                    return id;
-                  });
-                }}
-              >
-                <input
-                  aria-label="Nome do jogador"
-                  placeholder="Importar pelo nome do jogador"
-                  value={player}
-                  maxLength={16}
-                  spellCheck={false}
-                  onChange={(e) => setPlayer(e.target.value)}
-                  className="h-11 min-w-0 flex-1 rounded-md border border-white/25 bg-[#07090c]/65 px-4 text-[14px] placeholder:text-white/65"
-                />
-                <Button
-                  type="submit"
-                  variant="glass"
-                  className="h-11"
-                  disabled={busy !== null || !player.trim()}
-                >
-                  {busy === "player" ? "Buscando…" : "Importar"}
-                </Button>
-              </form>
-            </div>
-          )}
-          {message && (
-            <p
-              role={message.bad ? "alert" : "status"}
-              className={`mb-4 text-[13px] font-medium ${message.bad ? "text-[#ff9aa0]" : "text-white/80"}`}
+            <Button
+              type="submit"
+              variant="glass"
+              className="h-11"
+              disabled={busy !== null || !player.trim()}
             >
-              {message.text}
-            </p>
-          )}
-          {tab === "capes" ? (
-            !account ? (
-              <Empty>Entre com uma conta Microsoft para gerenciar capas.</Empty>
-            ) : capes === null ? (
-              !message && <Empty>Carregando capas…</Empty>
-            ) : capes.length === 0 ? (
-              <Empty>Esta conta não possui capas.</Empty>
-            ) : (
-              <ul className={grid}>
-                <Card
-                  title="Sem capa"
-                  used={!wornCape}
-                  selected={!shownCape}
-                  onSelect={pick(() => setCape(null))}
-                >
-                  <Portrait look={{ ...look, cape: null }} back />
-                </Card>
-                {capes.map((one) => (
-                  <Card
-                    key={one.id}
-                    title={one.name}
-                    used={one.active}
-                    selected={shownCape?.id === one.id}
-                    onSelect={pick(() => setCape(one))}
-                  >
-                    <Portrait look={{ ...look, cape: one.image }} back />
-                  </Card>
-                ))}
-              </ul>
-            )
-          ) : outfits.length === 0 && !account ? (
-            <Empty>Nenhuma skin salva.</Empty>
-          ) : (
-            <ul className={grid}>
-              {account && !saved && (
-                <Card
-                  title={account.username}
-                  used
-                  selected={!outfit}
-                  onSelect={pick(() => setChosen(null))}
-                >
-                  <Portrait
-                    look={{ skin: current?.skin ?? null, slim: current?.slim ?? false, cape: null }}
-                  />
-                </Card>
-              )}
-              {outfits.map(({ id, name, image, slim }) => (
-                <Card
-                  key={id}
-                  title={name}
-                  used={id === current?.id}
-                  selected={id === selected}
-                  onSelect={pick(() => setChosen(id))}
-                >
-                  <Portrait look={{ skin: image, slim, cape: null }} />
-                </Card>
-              ))}
-            </ul>
-          )}
+              {busy === "player" ? "Buscando…" : "Importar"}
+            </Button>
+          </form>
         </div>
-      </div>
-    </dialog>
+      )}
+      {message && (
+        <p
+          role={message.bad ? "alert" : "status"}
+          className={`mb-4 text-[13px] font-medium ${message.bad ? "text-[#ff9aa0]" : "text-white/80"}`}
+        >
+          {message.text}
+        </p>
+      )}
+      {tab === "capes" ? (
+        !account ? (
+          <Empty>Entre com uma conta Microsoft para gerenciar capas.</Empty>
+        ) : capes === null ? (
+          !message && <Empty>Carregando capas…</Empty>
+        ) : capes.length === 0 ? (
+          <Empty>Esta conta não possui capas.</Empty>
+        ) : (
+          <ul className={grid}>
+            <li>
+              <PickCard
+                title="Sem capa"
+                used={!wornCape}
+                selected={!shownCape}
+                onSelect={pick(() => setCape(null))}
+              >
+                <Portrait look={{ ...look, cape: null }} back />
+              </PickCard>
+            </li>
+            {capes.map((one) => (
+              <li key={one.id}>
+                <PickCard
+                  title={one.name}
+                  used={one.active}
+                  selected={shownCape?.id === one.id}
+                  onSelect={pick(() => setCape(one))}
+                >
+                  <Portrait look={{ ...look, cape: one.image }} back />
+                </PickCard>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : outfits.length === 0 && !account ? (
+        <Empty>Nenhuma skin salva.</Empty>
+      ) : (
+        <ul className={grid}>
+          {account && !saved && (
+            <li>
+              <PickCard
+                title={account.username}
+                used
+                selected={!outfit}
+                onSelect={pick(() => setChosen(null))}
+              >
+                <Portrait
+                  look={{ skin: current?.skin ?? null, slim: current?.slim ?? false, cape: null }}
+                />
+              </PickCard>
+            </li>
+          )}
+          {outfits.map(({ id, name, image, slim }) => (
+            <li key={id}>
+              <PickCard
+                title={name}
+                used={id === current?.id}
+                selected={id === selected}
+                onSelect={pick(() => setChosen(id))}
+              >
+                <Portrait look={{ skin: image, slim, cape: null }} />
+              </PickCard>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Studio>
   );
 }

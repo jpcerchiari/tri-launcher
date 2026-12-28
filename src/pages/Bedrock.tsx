@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   type Bedrock,
   type Imported,
@@ -13,6 +13,7 @@ import {
   stop,
 } from "../api";
 import { Hero } from "../Hero";
+import { builtInGlyph, commandGlyph, wineGlyph } from "../glyphs";
 import { sections } from "../scene";
 import { Button, Choice, Row, SelectRow, inputClass } from "../ui";
 import type { Run } from "../useLauncher";
@@ -33,10 +34,20 @@ const files = [
   { extension: ".mcworld", text: "Mundos" },
 ];
 
-const engines: { value: Bedrock["engine"]; label: string; hint: string }[] = [
-  { value: "managed", label: "Integrado", hint: "Instalação e atualização pelo launcher" },
-  { value: "umu", label: "umu com Proton", hint: "Usa uma instalação existente" },
-  { value: "command", label: "Comando personalizado", hint: "Usa outro launcher" },
+const engines: { value: Bedrock["engine"]; label: string; hint: string; icon: ReactNode }[] = [
+  {
+    value: "managed",
+    label: "Integrado",
+    hint: "Instalação e atualização pelo launcher",
+    icon: builtInGlyph,
+  },
+  { value: "umu", label: "umu com Proton", hint: "Usa uma instalação existente", icon: wineGlyph },
+  {
+    value: "command",
+    label: "Comando personalizado",
+    hint: "Usa outro launcher",
+    icon: commandGlyph,
+  },
 ];
 
 const size = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
@@ -161,12 +172,13 @@ export function BedrockPage({
           aria-label="Método de execução"
           className="mb-4 grid gap-4 sm:grid-cols-3"
         >
-          {engines.map(({ value, label, hint }) => (
+          {engines.map(({ value, label, hint, icon }) => (
             <Choice
               key={value}
               group="engine"
               label={label}
               hint={hint}
+              icon={icon}
               checked={bedrock.engine === value}
               onChange={() => void change({ engine: value })}
             />

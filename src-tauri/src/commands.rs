@@ -200,12 +200,15 @@ pub fn create_instance(
     name: String,
     version: String,
     loader: Option<Loader>,
+    biome: Option<String>,
 ) -> Reply<String> {
     let config = state.config().map_err(text)?;
-    let instance = state
+    let mut instance = state
         .instances
         .create(&name, &version, loader, &config)
         .map_err(text)?;
+    instance.biome = biome;
+    state.instances.save(&instance).map_err(text)?;
     games::changed(&app);
     Ok(instance.id)
 }
@@ -468,20 +471,23 @@ pub fn show_shot(state: State<'_, AppState>, id: String, file: String) -> Reply<
     open(&path.to_string_lossy())
 }
 
-/// Troca o fundo da instância por um print dela; sem arquivo, volta à paisagem.
+/// Troca o fundo da instância por um print dela ou, sem arquivo, pela paisagem.
 #[tauri::command(async)]
 pub fn set_background(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     file: Option<String>,
+    biome: Option<String>,
 ) -> Reply<()> {
     let _reservation = reserve(&app, &id)?;
-    match file {
-        Some(file) => screenshots::set_background(&state.instances, &id, &file),
-        None => screenshots::clear_background(&state.instances, &id),
+    if let Some(file) = file {
+        return screenshots::set_background(&state.instances, &id, &file).map_err(text);
     }
-    .map_err(text)
+    screenshots::clear_background(&state.instances, &id).map_err(text)?;
+    let mut instance = state.instances.get(&id).map_err(text)?;
+    instance.biome = biome;
+    state.instances.save(&instance).map_err(text)
 }
 
 /// Aplica a correção de um dos problemas que derrubaram o jogo.

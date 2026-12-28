@@ -76,6 +76,8 @@ export interface Instance {
   played: number;
   /** Muda a cada troca do print de fundo. */
   background: number | null;
+  /** Paisagem escolhida; sem ela, vale a sorteada pelo ID. */
+  biome: string | null;
   new: boolean;
 }
 
@@ -224,8 +226,12 @@ export const importBedrock = () => invoke<Imported[]>("import_bedrock");
 export const saveConfig = (config: GameConfig) => invoke<void>("set_config", { config });
 export const loaderVersions = (kind: LoaderKind, minecraft: string) =>
   invoke<{ version: string; stable: boolean }[]>("loader_versions", { kind, minecraft });
-export const createInstance = (name: string, version: string, loader: Loader | null) =>
-  invoke<string>("create_instance", { name, version, loader });
+export const createInstance = (
+  name: string,
+  version: string,
+  loader: Loader | null,
+  biome: string,
+) => invoke<string>("create_instance", { name, version, loader, biome });
 export const search = (
   query: string,
   kind: ProjectType,
@@ -288,8 +294,10 @@ export const deleteShot = ({ instance, file }: Shot) =>
 export const showShot = ({ instance, file }: Shot) =>
   invoke<void>("show_shot", { id: instance, file });
 /** Sem arquivo, volta à paisagem. */
-export const setBackground = (id: string, file: string | null) =>
-  invoke<void>("set_background", { id, file });
+export const setBackground = (id: string, file: string) =>
+  invoke<void>("set_background", { id, file, biome: null });
+export const setBiome = (id: string, biome: string) =>
+  invoke<void>("set_background", { id, file: null, biome });
 export const fixProblem = (id: string, fix: Fix) => invoke<void>("fix_problem", { id, fix });
 export const stop = (id: string) => invoke<void>("stop", { id });
 export const readLog = (id: string) => invoke<string[]>("log", { id });

@@ -3,7 +3,7 @@ import * as m from "motion/react-m";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Theme, backgroundOf, saveTheme } from "./api";
 import { Backdrop } from "./Scene";
-import { biomeOf, biomes, sections } from "./scene";
+import { biomeFor, biomes, sections } from "./scene";
 import { TitleBar } from "./TitleBar";
 import {
   bedrockIcon,
@@ -75,7 +75,7 @@ export function App() {
     data?.instances.find(({ id }) => id === selectedId) ?? byRecent(data?.instances ?? [])[0];
   const home = page === "instances" && !openInstance;
   const shown = openInstance ?? selected;
-  const biome = page !== "instances" ? sections[page] : shown ? biomeOf(shown.id) : "floresta";
+  const biome = page !== "instances" ? sections[page] : shown ? biomeFor(shown) : "floresta";
   useEffect(() => {
     document.documentElement.style.setProperty("--accent", biomes[biome].accent);
   }, [biome]);

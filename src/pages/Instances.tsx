@@ -1,27 +1,23 @@
 import { useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
-  type GameVersion,
   type Instance,
   type LoaderKind,
   type Progress,
   type Snapshot,
   backgroundOf,
-  createInstance,
-  importInstance,
-  loaderVersions,
   play,
   stop,
-  versions,
 } from "../api";
+import { CreateInstance } from "../CreateInstance";
 import { Hero, HeroText, ProgressBar } from "../Hero";
 import { Player } from "../Player";
 import { RecentPlaces } from "../Places";
 import { CrashNotice } from "../Problems";
 import { Picture } from "../Scene";
-import { biomeOf } from "../scene";
+import { biomeFor } from "../scene";
 import { playTime } from "../time";
-import { Button, Dialog, TextField, inputClass } from "../ui";
+import { Button } from "../ui";
 import type { Run } from "../useLauncher";
 
 const stages = {
@@ -126,7 +122,7 @@ export function InstanceHero(props: Parameters<typeof InstanceActions>[0]) {
   const { instance } = props;
   return (
     <Hero
-      biome={biomeOf(instance.id)}
+      biome={biomeFor(instance)}
       seed={instance.id}
       image={backgroundOf(instance)}
       title={instance.name}
@@ -145,147 +141,6 @@ function when(seconds: number | null) {
   if (!seconds) return "nunca iniciada";
   const date = new Date(seconds * 1000);
   return `última sessão em ${date.toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}`;
-}
-
-function CreateDialog(props: {
-  /** Progresso de uma importação. */
-  progress?: Progress;
-  onClose: () => void;
-  onCreated: (id: string) => void;
-}) {
-  const { progress } = props;
-  const [all, setAll] = useState<GameVersion[] | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [snapshots, setSnapshots] = useState(false);
-  const [name, setName] = useState("");
-  const [version, setVersion] = useState("");
-  const [kind, setKind] = useState<LoaderKind | "">("");
-  const [busy, setBusy] = useState<"create" | "import" | null>(null);
-
-  useEffect(() => {
-    versions().then(
-      ({ versions }) => setAll(versions),
-      (e) => setFailure(String(e)),
-    );
-  }, []);
-
-  const shown = all?.filter(({ type }) => type === "release" || snapshots) ?? [];
-  const selected = shown.some(({ id }) => id === version) ? version : (shown[0]?.id ?? "");
-
-  const create = async () => {
-    let loader = null;
-    if (kind) {
-      const found = await loaderVersions(kind, selected);
-      const best = found.find(({ stable }) => stable) ?? found[0];
-      if (!best) throw `O ${loaderNames[kind]} não está disponível para o Minecraft ${selected}.`;
-      loader = { kind, version: best.version };
-    }
-    return createInstance(name.trim() || selected, selected, loader);
-  };
-
-  const start = (action: "create" | "import") => {
-    setBusy(action);
-    setFailure(null);
-    (action === "create" ? create() : importInstance()).then(
-      (id) => {
-        setBusy(null);
-        // Sem ID, a pessoa desistiu de escolher o arquivo.
-        if (!id) return;
-        props.onClose();
-        props.onCreated(id);
-      },
-      (e) => {
-        setFailure(String(e));
-        setBusy(null);
-      },
-    );
-  };
-
-  return (
-    <Dialog title="Nova instância" biome="floresta" onClose={props.onClose}>
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          start("create");
-        }}
-      >
-        <TextField
-          label="Nome"
-          autoFocus
-          maxLength={80}
-          value={name}
-          placeholder={selected}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <label className="flex flex-col gap-1.5 text-[13px]">
-          Versão do Minecraft
-          <select
-            className={inputClass}
-            value={selected}
-            disabled={!all}
-            onChange={(e) => setVersion(e.target.value)}
-          >
-            {shown.map(({ id }) => (
-              <option key={id}>{id}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 text-[13px]">
-          <input
-            type="checkbox"
-            className="accent-accent"
-            checked={snapshots}
-            onChange={(e) => setSnapshots(e.target.checked)}
-          />
-          Exibir snapshots e versões antigas
-        </label>
-        <fieldset className="text-[13px]">
-          <legend className="mb-1.5">Mods</legend>
-          <div className="flex flex-wrap gap-2">
-            {[["", "Sem mods"], ...Object.entries(loaderNames)].map(([value, label]) => (
-              <label
-                key={value}
-                className="rounded-md border border-line bg-card px-3 py-2 font-semibold transition-colors hover:border-muted has-checked:border-accent has-checked:bg-accent has-checked:text-on-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)"
-              >
-                <input
-                  type="radio"
-                  name="loader"
-                  checked={kind === value}
-                  onChange={() => setKind(value as LoaderKind | "")}
-                  className="sr-only"
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {failure && (
-          <p role="alert" className="text-[13px] text-danger">
-            Não deu certo: {failure}
-          </p>
-        )}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            className="mr-auto tabular-nums"
-            title="Importar uma instância no formato .mrpack"
-            disabled={busy !== null}
-            onClick={() => start("import")}
-          >
-            {busy !== "import"
-              ? "Importar arquivo"
-              : progress && progress.done < progress.total
-                ? `${progress.done} de ${progress.total}`
-                : "Importando…"}
-          </Button>
-          <Button onClick={props.onClose}>Cancelar</Button>
-          <Button variant="primary" type="submit" disabled={!selected || busy !== null}>
-            {busy === "create" ? "Criando…" : "Criar"}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
-  );
 }
 
 export function Instances(props: {
@@ -374,7 +229,7 @@ export function Instances(props: {
                   >
                     <span className="relative block h-24 overflow-hidden rounded-lg border-2 border-white/15 transition-colors group-hover:border-white/50 group-aria-pressed:border-accent">
                       <Picture
-                        biome={biomeOf(instance.id)}
+                        biome={biomeFor(instance)}
                         seed={instance.id}
                         image={backgroundOf(instance, true)}
                         tile={11}
@@ -424,7 +279,7 @@ export function Instances(props: {
         )}
       </div>
       {creating && (
-        <CreateDialog
+        <CreateInstance
           progress={props.progress["@import"]}
           onClose={() => setCreating(false)}
           onCreated={props.onSelect}

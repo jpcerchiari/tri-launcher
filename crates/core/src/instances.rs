@@ -40,6 +40,8 @@ pub struct Instance {
     /// Quando um print virou o fundo. Sem isso, usa a paisagem.
     #[serde(default)]
     pub background: Option<u64>,
+    /// Paisagem escolhida; sem ela, a interface sorteia uma pelo ID.
+    pub biome: Option<String>,
     /// A config universal ainda será aplicada, na primeira abertura.
     #[serde(default)]
     pub new: bool,
@@ -111,6 +113,7 @@ impl Instances {
             last_played: None,
             played: 0,
             background: None,
+            biome: None,
             new: true,
         };
         self.save(&instance)?;

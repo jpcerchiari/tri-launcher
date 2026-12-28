@@ -8,7 +8,6 @@ import {
   type Model,
   type Pose,
   createModel,
-  drawFace,
   drawPlayer,
   headOffset,
   mysteryModel,
@@ -27,35 +26,6 @@ async function load(url: string) {
   image.src = url;
   await image.decode();
   return image;
-}
-
-/** Rosto do jogador, recortado da skin. */
-export function Face({ uuid }: { uuid: string }) {
-  const skin = useSkin(uuid)?.skin;
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (!skin) return;
-    let open = true;
-    load(skin).then(
-      (image) => {
-        const context = canvas.current?.getContext("2d");
-        if (open && context) drawFace(context, image);
-      },
-      () => {},
-    );
-    return () => {
-      open = false;
-    };
-  }, [skin]);
-  return (
-    <canvas
-      ref={canvas}
-      width={8}
-      height={8}
-      aria-hidden="true"
-      className="size-16 shrink-0 rounded-lg bg-hover [image-rendering:pixelated]"
-    />
-  );
 }
 
 export async function modelOf({ skin, cape, slim }: Omit<Skin, "id">) {
@@ -179,6 +149,46 @@ function usePlayer(model: Model | null, back: boolean) {
     wake.current();
   };
   return { canvas, rotate };
+}
+
+export interface Look {
+  skin: string | null;
+  cape: string | null;
+  slim: boolean;
+}
+
+/** Boneco com a aparência pedida; sem ela, o misterioso. */
+export function useLook(look: Look | null) {
+  const [model, setModel] = useState<Model | null>(null);
+  const { skin = null, cape = null, slim = false } = look ?? {};
+  const known = look !== null;
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    let open = true;
+    const next = known ? modelOf({ skin, cape, slim }) : Promise.resolve(mysteryModel());
+    next.then(
+      (value) => open && setModel(value),
+      () => {},
+    );
+    return () => {
+      open = false;
+    };
+  }, [known, skin, cape, slim]);
+  return model;
+}
+
+/** Retrato parado, desenhado só quando muda. */
+export function Portrait({ look, back }: { look: Look | null; back?: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const model = useLook(look);
+  useEffect(() => {
+    const context = canvas.current?.getContext("2d");
+    if (!model || !context) return;
+    const { width, height } = context.canvas;
+    const pose = { yaw: back ? BACK : FRONT, pitch: 0.1, headYaw: 0, headPitch: 0 };
+    drawPlayer(context, width, height, height / HEIGHT, model, pose);
+  }, [model, back]);
+  return <canvas ref={canvas} width={200} height={280} aria-hidden="true" className="h-35 w-25" />;
 }
 
 /** Boneco que gira ao arrastar. Um clique sem arrastar chama `onClick`. */

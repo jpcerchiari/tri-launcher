@@ -56,6 +56,8 @@ computador; a versão web não oferece o socket local.
 - **O launcher se atualiza pelo release mais novo do GitHub.** Confere o SHA-256 que o GitHub informa, roda `--version` no executável novo para saber se ele abre neste sistema e só então troca o arquivo. Não há assinatura própria: quem controlar a conta do GitHub controla as atualizações. Só builds oficiais recebem o endereço (`TRI_UPDATES`), então um build local nunca é trocado.
 - **Textos da interface são curtos e impessoais.** Dizem o que é ou o que aconteceu, sem conversar com a pessoa. Erros do Rust viram frases em `commands::text`.
 - **A identidade de uma skin vem dos pixels**, porque o servidor recodifica o PNG enviado.
+- **Telas de escolha têm a prévia de um lado e cartões do outro.** `Studio`, `PickCard` e `Segmented` (em `ui.tsx`) são as peças comuns.
+- **A prévia das opções de vídeo é desenhada em um worker** (`view.ts`), em primeira pessoa, com um terreno próprio. Ela só redesenha quando uma opção muda.
 
 ## Teste sem conta
 

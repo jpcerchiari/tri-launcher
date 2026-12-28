@@ -18,7 +18,8 @@
   --on-accent: #07090c;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+.dark-scope {
   color-scheme: dark;
   --bg: #08090c;
   --panel: #0c0e12;

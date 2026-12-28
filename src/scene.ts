@@ -21,6 +21,7 @@ interface Biome {
   lava?: boolean;
   /** Cor da interface enquanto este bioma está em destaque. */
   accent: string;
+  label: string;
 }
 
 export const biomes = {
@@ -37,6 +38,7 @@ export const biomes = {
     plant: "tree",
     density: 0.5,
     accent: "#62e88c",
+    label: "Floresta",
   },
   cerejeira: {
     sky: ["#1a1036", "#8a3d78", "#ffb391"],
@@ -51,6 +53,7 @@ export const biomes = {
     plant: "tree",
     density: 0.45,
     accent: "#ff7fb0",
+    label: "Cerejeira",
   },
   deserto: {
     sky: ["#260e2e", "#b03e2f", "#ffc56c"],
@@ -65,6 +68,7 @@ export const biomes = {
     plant: "pillar",
     density: 0.1,
     accent: "#ffb443",
+    label: "Deserto",
   },
   nether: {
     sky: ["#0d0308", "#470b15", "#ff4a1f"],
@@ -80,6 +84,7 @@ export const biomes = {
     density: 0.22,
     lava: true,
     accent: "#ff6a3d",
+    label: "Nether",
   },
   neve: {
     sky: ["#040b1f", "#1a4a80", "#93e2ff"],
@@ -96,6 +101,7 @@ export const biomes = {
     density: 0.42,
     stars: true,
     accent: "#74d3ff",
+    label: "Neve",
   },
   end: {
     sky: ["#04020d", "#1e0e44", "#7d42e0"],
@@ -111,6 +117,7 @@ export const biomes = {
     density: 0.16,
     stars: true,
     accent: "#b58cff",
+    label: "End",
   },
   pantano: {
     sky: ["#031317", "#0c4848", "#66e3ac"],
@@ -126,6 +133,7 @@ export const biomes = {
     density: 0.6,
     stars: true,
     accent: "#3fe5c3",
+    label: "Pântano",
   },
 } satisfies Record<string, Biome>;
 
@@ -146,14 +154,20 @@ export function hash(text: string) {
   return value >>> 0;
 }
 
-/** Cada instância tem sempre o mesmo bioma. */
+/** Cada ID tem sempre o mesmo bioma. */
 export function biomeOf(id: string): BiomeName {
-  const names = Object.keys(biomes) as BiomeName[];
-  return names[hash(id) % names.length]!;
+  return biomeNames[hash(id) % biomeNames.length]!;
+}
+
+export const biomeNames = Object.keys(biomes) as BiomeName[];
+
+/** O bioma escolhido para a instância ou, sem escolha, o do ID dela. */
+export function biomeFor({ id, biome }: { id: string; biome: string | null }): BiomeName {
+  return biomeNames.find((name) => name === biome) ?? biomeOf(id);
 }
 
 /** Número entre 0 e 1 que depende só da posição e da semente. */
-function random(x: number, y: number, seed: number) {
+export function random(x: number, y: number, seed: number) {
   let value = Math.imul(x + 9973, 374761393) ^ Math.imul(y + 7919, 668265263) ^ seed;
   value = Math.imul(value ^ (value >>> 13), 1274126177);
   return ((value ^ (value >>> 16)) >>> 0) / 4294967296;
@@ -161,7 +175,7 @@ function random(x: number, y: number, seed: number) {
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-function noise(x: number, y: number, seed: number) {
+export function noise(x: number, y: number, seed: number) {
   const [left, top] = [Math.floor(x), Math.floor(y)];
   const ease = (t: number) => t * t * (3 - 2 * t);
   const [u, v] = [ease(x - left), ease(y - top)];

@@ -1,8 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { type Snapshot, cancelLogin, login, removeAccount, setActiveAccount } from "../api";
-import { Face } from "../Player";
-import { Button, Dialog } from "../ui";
+import { Portrait } from "../Player";
+import { useSkin } from "../skins";
+import { Button, Dialog, PickCard } from "../ui";
 import type { Run } from "../useLauncher";
 
 function LoginDialog({ onClose }: { onClose: () => void }) {
@@ -51,114 +52,65 @@ function LoginDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function AccountList(props: { data: Snapshot; run: Run; onChoose?: () => void }) {
+function AccountPortrait({ uuid }: { uuid: string | null }) {
+  const skin = useSkin(uuid);
+  return <Portrait look={skin} />;
+}
+
+/** As contas em pé, lado a lado; um clique escolhe a que joga. */
+function AccountCards(props: { data: Snapshot; run: Run; onChoose?: () => void }) {
   const { data, run } = props;
   const [entering, setEntering] = useState(false);
   const [close] = useState(() => () => setEntering(false));
-  const group = useId();
   const { accounts, active } = data.accounts;
-
   return (
     <>
-      {accounts.map((account) => (
-        <div key={account.uuid} className="flex items-center justify-between gap-3 px-4 py-3">
-          <label className="flex min-w-0 items-center gap-2.5 text-[13px]">
-            <input
-              type="radio"
-              name={group}
-              className="accent-accent"
-              checked={account.uuid === active}
-              onChange={() => {
-                void run(setActiveAccount(account.uuid));
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-4">
+        {accounts.map(({ uuid, username }) => (
+          <li key={uuid} className="flex flex-col gap-2">
+            <PickCard
+              title={username}
+              used={uuid === active}
+              selected={uuid === active}
+              onSelect={() => {
+                if (uuid !== active) void run(setActiveAccount(uuid));
                 props.onChoose?.();
               }}
-            />
-            <span className="truncate">{account.username}</span>
-          </label>
-          <Button
-            aria-label={`Sair de ${account.username}`}
-            onClick={() => void run(removeAccount(account.uuid))}
+            >
+              <AccountPortrait uuid={uuid} />
+            </PickCard>
+            <Button
+              aria-label={`Sair de ${username}`}
+              onClick={() => void run(removeAccount(uuid))}
+              className="h-8"
+            >
+              Sair
+            </Button>
+          </li>
+        ))}
+        <li>
+          <PickCard
+            title="Adicionar conta"
+            hint={data.can_login ? "Conta Microsoft" : "Indisponível nesta compilação"}
+            selected={false}
+            disabled={!data.can_login}
+            onSelect={() => setEntering(true)}
+            className="border-dashed"
           >
-            Sair
-          </Button>
-        </div>
-      ))}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <p className="max-w-xs text-[13px] text-muted">
-          {data.can_login
-            ? accounts.length
-              ? "A conta selecionada será usada para jogar."
-              : "Use a conta Microsoft que possui o Minecraft."
-            : "Login indisponível nesta compilação."}
-        </p>
-        <Button disabled={!data.can_login} onClick={() => setEntering(true)}>
-          Adicionar conta
-        </Button>
-      </div>
+            <AccountPortrait uuid={null} />
+          </PickCard>
+        </li>
+      </ul>
       {entering && <LoginDialog onClose={close} />}
     </>
   );
 }
 
 export function Accounts({ data, run }: { data: Snapshot; run: Run }) {
-  const [entering, setEntering] = useState(false);
-  const [close] = useState(() => () => setEntering(false));
-  const { accounts, active } = data.accounts;
   return (
     <section className="mb-9">
       <h2 className="mb-3 text-[17px]">Contas</h2>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
-        {accounts.map(({ uuid, username }) => (
-          <div
-            key={uuid}
-            className={`flex items-center gap-4 rounded-xl border-2 bg-card p-4 ${uuid === active ? "border-accent" : "border-line"}`}
-          >
-            <Face uuid={uuid} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-bold">{username}</p>
-              <div className="mt-2 flex gap-2">
-                <Button
-                  disabled={uuid === active}
-                  aria-label={uuid === active ? `${username} em uso` : `Usar ${username}`}
-                  onClick={() => void run(setActiveAccount(uuid))}
-                  className="h-8"
-                >
-                  {uuid === active ? "Em uso" : "Usar"}
-                </Button>
-                <Button
-                  aria-label={`Sair de ${username}`}
-                  onClick={() => void run(removeAccount(uuid))}
-                  className="h-8"
-                >
-                  Sair
-                </Button>
-              </div>
-            </div>
-          </div>
-        ))}
-        <button
-          type="button"
-          disabled={!data.can_login}
-          onClick={() => setEntering(true)}
-          className="flex min-h-24 items-center gap-4 rounded-xl border-2 border-dashed border-line p-4 text-left transition-colors enabled:hover:border-accent"
-        >
-          <span
-            aria-hidden="true"
-            className="display grid size-16 shrink-0 place-items-center rounded-lg bg-hover text-3xl text-muted"
-          >
-            ?
-          </span>
-          <span>
-            <span className="block text-[15px] font-bold">Adicionar conta</span>
-            <span className="block text-[13px] text-muted">
-              {data.can_login
-                ? "Conta Microsoft com Minecraft"
-                : "Login indisponível nesta compilação"}
-            </span>
-          </span>
-        </button>
-      </div>
-      {entering && <LoginDialog onClose={close} />}
+      <AccountCards data={data} run={run} />
     </section>
   );
 }
@@ -171,9 +123,7 @@ export function AccountsDialog(props: { data: Snapshot; run: Run; onClose: () =>
   if (first) return <LoginDialog onClose={close} />;
   return (
     <Dialog title="Contas" onClose={onClose}>
-      <div className="divide-y divide-line rounded-lg border border-line bg-card">
-        <AccountList data={data} run={props.run} onChoose={onClose} />
-      </div>
+      <AccountCards data={data} run={props.run} onChoose={onClose} />
       <div className="mt-5 flex justify-end">
         <Button onClick={onClose}>Fechar</Button>
       </div>

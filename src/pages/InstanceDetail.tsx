@@ -3,19 +3,26 @@ import { useEffect, useRef, useState } from "react";
 import {
   type Instance,
   type Progress,
+  type Shot,
   type Snapshot,
   applyConfig,
+  backgroundOf,
   deleteInstance,
   duplicateInstance,
+  listShots,
   openInstanceFolder,
   readLog,
   setBackground,
+  setBiome,
   shareInstance,
+  shotUrl,
   updateInstance,
 } from "../api";
+import { Landscapes } from "../CreateInstance";
 import { PlaceList } from "../Places";
 import { Problems } from "../Problems";
-import { Button, Dialog, MemoryCard, Tabs, TextField } from "../ui";
+import { biomeFor } from "../scene";
+import { Button, Dialog, MemoryCard, PickCard, Tabs, TextField } from "../ui";
 import type { Run } from "../useLauncher";
 import { splitArgs } from "./GameConfig";
 import { ContentList } from "./ContentList";
@@ -104,6 +111,55 @@ function Settings(props: { instance: Instance; totalMemoryMb: number; busy: bool
         Salvar
       </Button>
     </form>
+  );
+}
+
+/** Fundo da instância: uma paisagem ou uma captura dela. A prévia é o topo da página. */
+function Background(props: { instance: Instance; busy: boolean; run: Run }) {
+  const { instance, busy, run } = props;
+  const [shots, setShots] = useState<Shot[]>([]);
+  useEffect(() => {
+    listShots().then(
+      (all) => setShots(all.filter((shot) => shot.instance === instance.id).slice(0, 6)),
+      () => {},
+    );
+  }, [instance.id]);
+  const picture = (title: string, url: string, selected: boolean, onSelect: () => void) => (
+    <PickCard
+      key={url}
+      title={title}
+      selected={selected}
+      disabled={busy}
+      onSelect={onSelect}
+      className="overflow-hidden px-0! pt-0!"
+    >
+      <img src={url} alt="" className="h-16 w-full object-cover" />
+    </PickCard>
+  );
+  return (
+    <section className="mb-8">
+      <h2 className="mb-3 text-[17px]">Fundo</h2>
+      <Landscapes
+        seed={instance.id}
+        selected={instance.background ? null : biomeFor(instance)}
+        disabled={busy}
+        onSelect={(biome) => void run(setBiome(instance.id, biome))}
+      />
+      {(instance.background || shots.length > 0) && (
+        <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
+          {instance.background &&
+            picture("Fundo atual", backgroundOf(instance, true)!, true, () => {})}
+          {shots.map((shot) =>
+            picture(
+              new Date(shot.taken * 1000).toLocaleDateString("pt-BR", { dateStyle: "medium" }),
+              shotUrl("thumb", shot),
+              false,
+              () => void run(setBackground(shot.instance, shot.file)),
+            ),
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -238,6 +294,7 @@ export function InstanceDetail(props: {
         {tab === "places" && <PlaceList id={instance.id} data={data} run={run} />}
         {tab === "settings" && (
           <>
+            <Background instance={instance} busy={busy} run={run} />
             <Settings
               key={`${instance.memory_mb} ${instance.jvm_args.join(" ")} ${instance.name}`}
               instance={instance}
@@ -264,11 +321,6 @@ export function InstanceDetail(props: {
               <Button disabled={busy} onClick={() => setConfirming("config")}>
                 Aplicar configuração universal
               </Button>
-              {instance.background && (
-                <Button disabled={busy} onClick={() => void run(setBackground(instance.id, null))}>
-                  Restaurar fundo padrão
-                </Button>
-              )}
               <Button variant="danger" disabled={busy} onClick={() => setConfirming("delete")}>
                 Excluir
               </Button>
