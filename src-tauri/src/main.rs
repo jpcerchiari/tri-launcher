@@ -132,6 +132,7 @@ fn main() {
             commands::import_bedrock,
             commands::apply_config,
             commands::play,
+            commands::fix_problem,
             commands::stop,
             commands::log,
             commands::login,

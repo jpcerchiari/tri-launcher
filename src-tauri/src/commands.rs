@@ -5,6 +5,7 @@ use launcher_core::{
     bedrock::{self, Bedrock, Imported},
     config::GameConfig,
     content::State as ContentState,
+    crash::{Fix, Problem},
     files,
     install::manifest,
     instances::Instance,
@@ -47,6 +48,7 @@ pub struct Snapshot {
     instances: Vec<Instance>,
     status: HashMap<String, Status>,
     errors: HashMap<String, String>,
+    problems: HashMap<String, Vec<Problem>>,
     version: &'static str,
     /// Builds locais não se atualizam.
     can_update: bool,
@@ -71,6 +73,7 @@ pub fn snapshot(state: State<'_, AppState>, updates: State<'_, Updates>) -> Repl
         instances: state.instances.list().map_err(text)?,
         status: state.games.status(),
         errors: state.last_errors.lock().unwrap().clone(),
+        problems: state.games.problems(),
         version: env!("CARGO_PKG_VERSION"),
         can_update: updates::enabled(),
         update: updates.state(),
@@ -356,6 +359,45 @@ pub fn apply_config(app: AppHandle, id: String) {
     games::apply_config(&app, id);
 }
 
+/// Aplica a correção de um dos problemas que derrubaram o jogo.
+#[tauri::command]
+pub async fn fix_problem(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    fix: Fix,
+) -> Reply<()> {
+    {
+        let _reservation = reserve(&app, &id)?;
+        match &fix {
+            Fix::Install { project, .. } => {
+                let send = games::reporter(&app, &id);
+                state
+                    .content
+                    .add(&id, project, &|p| send("content", p))
+                    .await
+                    .map_err(text)?;
+            }
+            Fix::Remove { path, .. } => state.content.discard(&id, path).await.map_err(text)?,
+            Fix::Memory { mb } => {
+                let mut instance = state.instances.get(&id).map_err(text)?;
+                instance.memory_mb = Some(*mb);
+                state.instances.save(&instance).map_err(text)?;
+            }
+            Fix::ResetArgs => {
+                let mut instance = state.instances.get(&id).map_err(text)?;
+                instance.jvm_args.clear();
+                state.instances.save(&instance).map_err(text)?;
+            }
+        }
+        if state.games.solved(&id, &fix) {
+            state.set_last_error(&id, None);
+        }
+    }
+    games::changed(&app);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn play(app: AppHandle, id: String) {
     games::play(&app, id);
@@ -459,7 +501,7 @@ fn open(target: &str) -> Reply<()> {
     Ok(())
 }
 
-fn total_memory_mb() -> u64 {
+pub fn total_memory_mb() -> u64 {
     std::fs::read_to_string("/proc/meminfo")
         .ok()
         .and_then(|info| {
@@ -507,7 +549,7 @@ pub fn restart(app: AppHandle, state: State<'_, AppState>) -> Reply<()> {
 #[tauri::command]
 pub fn open_release(updates: State<'_, Updates>) -> Reply<()> {
     if let Update::Available { page, .. } = updates.state() {
-        Command::new("xdg-open").arg(page).spawn().map_err(text)?;
+        open(&page)?;
     }
     Ok(())
 }

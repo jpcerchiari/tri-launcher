@@ -113,9 +113,21 @@ export interface Snapshot {
   instances: Instance[];
   status: Record<string, Status>;
   errors: Record<string, string>;
+  problems: Record<string, Problem[]>;
   version: string;
   can_update: boolean;
   update: Update;
+}
+
+export type Fix =
+  | { kind: "install"; project: string; title: string }
+  | { kind: "remove"; path: string; title: string }
+  | { kind: "memory"; mb: number }
+  | { kind: "resetargs" };
+
+export interface Problem {
+  text: string;
+  fixes: Fix[];
 }
 
 /** Atualização do launcher. Em `ready`, basta reiniciar. */
@@ -186,6 +198,7 @@ export const deleteInstance = (id: string) => invoke<void>("delete_instance", { 
 export const openInstanceFolder = (id: string) => invoke<void>("open_instance_folder", { id });
 export const applyConfig = (id: string) => invoke<void>("apply_config", { id });
 export const play = (id: string) => invoke<void>("play", { id });
+export const fixProblem = (id: string, fix: Fix) => invoke<void>("fix_problem", { id, fix });
 export const stop = (id: string) => invoke<void>("stop", { id });
 export const readLog = (id: string) => invoke<string[]>("log", { id });
 export const login = () => invoke<{ code: string; url: string }>("login");

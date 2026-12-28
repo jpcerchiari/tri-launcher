@@ -152,6 +152,19 @@ impl Content {
         self.commit(instance, old, new, None).await
     }
 
+    /// Tira um mod, tenha ele vindo do launcher ou não. Os que a pessoa pôs à
+    /// mão vão para a lixeira.
+    pub async fn discard(&self, id: &str, path: &str) -> Result<()> {
+        if self.state(id)?.items.iter().any(|item| item.path == path) {
+            return self.remove(id, path).await;
+        }
+        if !path.starts_with("mods/") {
+            return Err(Error::UnsafePath(path.to_owned()));
+        }
+        let file = safe_join(&self.instances.game_dir(id)?, path)?;
+        trash::delete(file).map_err(|e| Error::Trash(e.to_string()))
+    }
+
     /// Atualiza o modpack ou, sem ele, cada item. Devolve quantos mudaram.
     pub async fn update(&self, id: &str, report: Report<'_>) -> Result<usize> {
         let mut instance = self.instances.get(id)?;

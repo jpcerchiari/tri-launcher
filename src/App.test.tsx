@@ -59,6 +59,7 @@ const snapshot: api.Snapshot = {
   instances: [],
   status: {},
   errors: {},
+  problems: {},
   version: "0.2.0",
   can_update: true,
   update: { state: "none" },
@@ -313,6 +314,21 @@ test("procura atualização pelos ajustes", async () => {
   go("Ajustes");
   fireEvent.click(await screen.findByRole("button", { name: "Procurar atualização" }));
   expect(await screen.findByText("Você já está na versão mais nova")).toBeTruthy();
+});
+
+test("corrige pela inicial o que derrubou o jogo", async () => {
+  const fix = { kind: "install" as const, project: "p1", title: "Fabric API" };
+  vi.mocked(api.fixProblem).mockResolvedValue();
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    instances: [instance],
+    errors: { mundo: "Falta o Fabric API." },
+    problems: { mundo: [{ text: "Falta o Fabric API.", fixes: [fix] }] },
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Corrigir" }));
+  fireEvent.click(screen.getByRole("button", { name: "Instalar Fabric API" }));
+  expect(api.fixProblem).toHaveBeenCalledWith("mundo", fix);
 });
 
 test("traduz teclas e botões para os nomes do jogo", () => {

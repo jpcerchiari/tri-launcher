@@ -51,6 +51,8 @@ pub struct SearchPage {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Hit {
     pub project_id: String,
+    #[serde(default)]
+    pub slug: String,
     pub title: String,
     pub description: String,
     pub author: String,

@@ -14,6 +14,7 @@ import {
 } from "../api";
 import { Hero, HeroText, ProgressBar } from "../Hero";
 import { Player } from "../Player";
+import { CrashNotice } from "../Problems";
 import { Scene } from "../Scene";
 import { biomeOf } from "../scene";
 import { Button, Dialog, TextField, inputClass } from "../ui";
@@ -270,7 +271,6 @@ export function Instances(props: {
   const still = useReducedMotion();
   const [creating, setCreating] = useState(false);
   const create = () => setCreating(true);
-  const error = selected && !data.status[selected.id] && data.errors[selected.id];
   const progress = selected && props.progress[selected.id];
 
   return (
@@ -293,14 +293,13 @@ export function Instances(props: {
                     title={selected.name}
                     detail={<InstanceDetails instance={selected} data={data} progress={progress} />}
                   />
-                  {error && (
-                    <p
-                      role="alert"
-                      className="mt-2 max-w-xl text-[13px] font-medium text-[#ff9aa0]"
-                    >
-                      {error}
-                    </p>
-                  )}
+                  <CrashNotice
+                    key={selected.id}
+                    data={data}
+                    id={selected.id}
+                    run={run}
+                    onOpen={props.onOpen}
+                  />
                 </div>
               </div>
               <div className="mt-6 mb-9 flex flex-wrap items-center gap-3">

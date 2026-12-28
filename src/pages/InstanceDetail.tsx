@@ -11,6 +11,7 @@ import {
   readLog,
   updateInstance,
 } from "../api";
+import { Problems } from "../Problems";
 import { Button, Dialog, MemoryCard, Tabs, TextField } from "../ui";
 import type { Run } from "../useLauncher";
 import { splitArgs } from "./GameConfig";
@@ -135,13 +136,21 @@ export function InstanceDetail(props: {
         </div>
       </InstanceHero>
       <div className="mx-auto max-w-5xl">
-        {error && !data.status[instance.id] && (
-          <p
-            role="alert"
-            className="mb-5 rounded-lg border border-danger p-3 text-[13px] font-medium text-danger"
-          >
-            {error}
-          </p>
+        {data.problems[instance.id] ? (
+          <section className="mb-8">
+            <h2 className="mb-3 text-[17px]">O jogo não abriu</h2>
+            <Problems data={data} id={instance.id} run={run} onLog={() => setTab("log")} />
+          </section>
+        ) : (
+          error &&
+          !data.status[instance.id] && (
+            <p
+              role="alert"
+              className="mb-5 rounded-lg border border-danger p-3 text-[13px] font-medium text-danger"
+            >
+              {error}
+            </p>
+          )
         )}
         {tab === "content" && (
           <ContentList instance={instance} busy={busy} run={run} onExplore={props.onExplore} />
