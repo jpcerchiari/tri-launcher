@@ -469,14 +469,11 @@ async fn explain(
             }
             let text = match of {
                 Some("Minecraft") => format!(
-                    "O {by_name} é para outra versão do Minecraft ({range}). Esta instância usa a {}.",
+                    "{by_name} requer outra versão do Minecraft ({range}). Versão desta instância: {}.",
                     instance.version
                 ),
-                Some(of) => format!("O {by_name} precisa de outra versão do {of} ({range})."),
-                None => format!(
-                    "O {by_name} precisa de outra versão do {} ({range}).",
-                    name(&id)
-                ),
+                Some(of) => format!("{by_name} requer outra versão de {of} ({range})."),
+                None => format!("{by_name} requer outra versão de {} ({range}).", name(&id)),
             };
             let other = if of.is_none() { swap(&id) } else { None };
             problem(text, vec![other.or_else(|| swap(&by)), remove(&by)])
@@ -489,12 +486,12 @@ async fn explain(
                 _ => id,
             };
             problem(
-                format!("Falta o mod {wanted}, que o {by_name} precisa para funcionar."),
+                format!("{by_name} requer o mod {wanted}, que não está instalado."),
                 vec![found, remove(&by)],
             )
         }
         Cause::Conflict { by, id } => problem(
-            format!("O {} não funciona junto com o {}.", name(&by), name(&id)),
+            format!("{} é incompatível com {}.", name(&by), name(&id)),
             vec![remove(&by), remove(&id)],
         ),
         Cause::WrongLoader { file } => {
@@ -504,12 +501,12 @@ async fn explain(
                 .find(|jar| jar.path == path)
                 .map_or(file, |jar| jar.name.clone());
             problem(
-                format!("O {title} é um mod de Fabric, e esta instância usa outro loader."),
+                format!("{title} é um mod para Fabric, incompatível com o loader desta instância."),
                 vec![Some(Fix::Remove { path, title })],
             )
         }
         Cause::Broken { id } => problem(
-            format!("O mod {} deu erro e derrubou o jogo.", name(&id)),
+            format!("O mod {} causou o encerramento do jogo.", name(&id)),
             vec![swap(&id), remove(&id)],
         ),
         Cause::Memory => {
@@ -519,39 +516,37 @@ async fn explain(
             let fits = mb <= total_memory_mb / 2;
             problem(
                 if fits {
-                    "O jogo ficou sem RAM.".to_owned()
+                    "Memória insuficiente para o jogo.".to_owned()
                 } else {
-                    "O jogo ficou sem RAM, e este computador não tem muito mais para dar a ele. \
-                     Tente menos mods ou uma distância de renderização menor."
+                    "Memória insuficiente para o jogo. Reduza a quantidade de mods ou a distância de \
+                     renderização."
                         .to_owned()
                 },
                 vec![fits.then_some(Fix::Memory { mb })],
             )
         }
         Cause::SystemMemory => problem(
-            "O computador ficou sem RAM livre. Feche outros programas ou diminua a RAM desta \
+            "Memória insuficiente no sistema. Feche outros programas ou reduza a RAM máxima da \
              instância."
                 .to_owned(),
             vec![],
         ),
         Cause::BadArgument { text } => problem(
-            format!("O Java não aceita o argumento “{text}”."),
+            format!("Argumento do Java inválido: “{text}”."),
             vec![(!instance.jvm_args.is_empty()).then_some(Fix::ResetArgs)],
         ),
         Cause::Graphics => problem(
-            "O jogo não conseguiu usar a placa de vídeo. Atualize os drivers e reinicie o \
-             computador."
+            "Falha ao inicializar a placa de vídeo. Atualize os drivers e reinicie o sistema."
                 .to_owned(),
             vec![],
         ),
         Cause::Native { library } => problem(
             format!(
-                "O Java travou dentro de {library}. Costuma ser o driver de vídeo ou um mod que \
-                 mexe com gráficos."
+                "Falha em {library}. As causas mais comuns são o driver de vídeo ou um mod gráfico."
             ),
             vec![],
         ),
-        Cause::Disk => problem("O disco está cheio.".to_owned(), vec![]),
+        Cause::Disk => problem("Espaço em disco insuficiente.".to_owned(), vec![]),
     }
 }
 

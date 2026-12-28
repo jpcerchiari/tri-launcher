@@ -470,7 +470,7 @@ async fn run_processor(
         let path = PathBuf::from(resolve(path)?);
         if sha1_of(&path).await? != resolve(sha1)? {
             return Err(failure(format!(
-                "{} saiu diferente do esperado",
+                "{} não corresponde ao esperado",
                 path.display()
             )));
         }

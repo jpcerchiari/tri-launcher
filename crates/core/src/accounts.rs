@@ -5,7 +5,10 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use reqwest::StatusCode;
+use reqwest::{
+    StatusCode,
+    multipart::{Form, Part},
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
@@ -206,6 +209,36 @@ impl Accounts {
         }))
     }
 
+    /// Troca a skin da conta ativa e devolve o ID dela.
+    pub async fn upload_skin(&self, png: Vec<u8>, slim: bool) -> Result<String> {
+        let session = self.session().await?.ok_or(Error::SessionExpired)?;
+        let file = Part::bytes(png)
+            .file_name("skin.png")
+            .mime_str("image/png")?;
+        let form = Form::new()
+            .text("variant", if slim { "slim" } else { "classic" })
+            .part("file", file);
+        let response = self
+            .client
+            .post(format!(
+                "{}/minecraft/profile/skins",
+                self.endpoints.minecraft
+            ))
+            .bearer_auth(&session.access_token)
+            .multipart(form)
+            .send()
+            .await?;
+        match response.status() {
+            StatusCode::UNAUTHORIZED => Err(Error::SessionExpired),
+            StatusCode::TOO_MANY_REQUESTS => Err(Error::TooManyRequests),
+            StatusCode::BAD_REQUEST => Err(Error::BadSkin),
+            _ => {
+                response.error_for_status()?;
+                Ok(session.uuid)
+            }
+        }
+    }
+
     async fn refresh(&self, refresh_token: &str) -> Result<(Account, Tokens)> {
         let microsoft = self
             .microsoft_token(&[
@@ -324,14 +357,14 @@ impl Accounts {
         }
         let details: Value = serde_json::from_slice(&bytes).unwrap_or_default();
         let reason = match details["XErr"].as_u64() {
-            Some(2_148_916_233) => "esta conta Microsoft ainda não tem um perfil Xbox".to_owned(),
+            Some(2_148_916_233) => "esta conta Microsoft não possui um perfil Xbox".to_owned(),
             Some(2_148_916_235) => "o Xbox não está disponível no país desta conta".to_owned(),
             Some(2_148_916_238) => {
                 "contas de menores precisam estar em um grupo familiar da Microsoft".to_owned()
             }
             Some(code) => format!("erro {code} do Xbox"),
             None if status == StatusCode::FORBIDDEN && origin == "Minecraft" => {
-                "a Microsoft ainda não liberou este launcher na API do Minecraft".to_owned()
+                "o acesso do launcher à API do Minecraft aguarda aprovação da Microsoft".to_owned()
             }
             None => format!("{origin} respondeu {status}"),
         };
@@ -460,6 +493,11 @@ mod tests {
                 assert!(request.contains("XBL3.0 x=h;x"));
                 (200, json!({"access_token":"mc","expires_in":0}))
             }
+            "/minecraft/profile/skins" => {
+                assert!(request.contains("name=\"variant\"\r\n\r\nslim"));
+                assert!(request.contains("filename=\"skin.png\""));
+                (200, json!({}))
+            }
             "/minecraft/profile" => (200, json!({"id":"uuid-1","name":"Jogador"})),
             other => panic!("pedido inesperado: {other}"),
         }
@@ -525,6 +563,9 @@ mod tests {
         let account = accounts.finish_login(&code).await.unwrap();
         assert_eq!(account.username, "Jogador");
         assert!(!std::fs::read_to_string(&path).unwrap().contains("mc"));
+
+        let uuid = accounts.upload_skin(b"png".to_vec(), true).await.unwrap();
+        assert_eq!(uuid, account.uuid);
 
         // O token já nasce vencido, então a sessão precisa ser renovada.
         let session = accounts.session().await.unwrap().unwrap();

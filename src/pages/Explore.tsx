@@ -240,8 +240,8 @@ export function Explore(props: {
         title="Mods e modpacks"
         detail={
           target
-            ? "O que combina com a versão da sua instância, com as dependências junto."
-            : "Cada modpack vira uma instância nova, pronta para jogar."
+            ? "Conteúdo do Modrinth compatível com a instância selecionada."
+            : "Modpacks do Modrinth, instalados em uma nova instância."
         }
       >
         <Tabs label="Tipo de conteúdo" value={kind} tabs={tabs} onChange={change} />
@@ -260,8 +260,8 @@ export function Explore(props: {
       {needsInstance ? (
         <p className="py-12 text-center text-sm text-balance text-muted">
           {kind === "mod"
-            ? "Crie uma instância com Fabric, Quilt, NeoForge ou Forge para instalar mods."
-            : "Crie uma instância para instalar este tipo de conteúdo."}
+            ? "A instalação de mods requer uma instância com Fabric, Quilt, NeoForge ou Forge."
+            : "Nenhuma instância disponível para instalar este conteúdo."}
         </p>
       ) : (
         <div className="mx-auto max-w-6xl">

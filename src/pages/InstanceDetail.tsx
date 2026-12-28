@@ -53,7 +53,7 @@ function Log({ id }: { id: string }) {
     <pre
       ref={box}
       tabIndex={0}
-      aria-label="Log da última partida"
+      aria-label="Log da última execução"
       className="h-96 overflow-auto rounded-xl border border-line bg-[#07090c] p-4 font-mono text-xs leading-relaxed text-white/85 select-text"
     >
       {lines.join("\n")}
@@ -91,7 +91,7 @@ function Settings(props: { instance: Instance; totalMemoryMb: number; busy: bool
         <TextField
           label="Argumentos do Java"
           value={args}
-          placeholder="Vazio usa os recomendados pela versão"
+          placeholder="Recomendados para a versão"
           onChange={(e) => setArgs(e.target.value)}
         />
       </div>
@@ -128,21 +128,21 @@ function ShareDialog(props: { instance: Instance; onClose: () => void }) {
 
   return (
     <Dialog
-      title={done ? "Pronto para enviar" : `Compartilhar “${instance.name}”`}
+      title={done ? "Instância exportada" : `Compartilhar “${instance.name}”`}
       onClose={onClose}
     >
       {done ? (
         <p role="status" className="mb-5 text-sm text-muted">
-          Mande o arquivo para o seu amigo. No Tri Launcher, ele entra em Nova instância e depois em
-          Importar arquivo; outros launchers que abrem .mrpack também servem.
+          Para importar no Tri Launcher, selecione Nova instância e Importar arquivo. O formato
+          .mrpack também é compatível com outros launchers.
           {done.copied > 0 &&
-            ` ${done.copied === 1 ? "Um item não está" : `${done.copied} itens não estão`} no Modrinth e foram copiados para dentro dele.`}
+            ` ${done.copied === 1 ? "Um item não está" : `${done.copied} itens não estão`} no Modrinth e ${done.copied === 1 ? "foi incluído" : "foram incluídos"} no arquivo.`}
         </p>
       ) : (
         <>
           <p className="mb-4 text-sm text-muted">
-            Salva um arquivo com a versão, os mods, os resource packs e os shaders. Seus mundos,
-            servidores e prints não vão junto.
+            O arquivo inclui a versão do jogo, mods, resource packs e shaders. Mundos, servidores e
+            capturas de tela não são incluídos.
           </p>
           <label className="mb-5 flex items-start gap-2 text-[13px]">
             <input
@@ -152,9 +152,9 @@ function ShareDialog(props: { instance: Instance; onClose: () => void }) {
               onChange={(e) => setConfigs(e.target.checked)}
             />
             <span>
-              Incluir as configurações do jogo e dos mods
+              Incluir configurações do jogo e dos mods
               <span className="block text-xs text-muted">
-                Desmarque se algum mod guarda senhas ou chaves nas configurações.
+                Podem conter dados sensíveis, como senhas salvas por mods.
               </span>
             </span>
           </label>
@@ -174,7 +174,7 @@ function ShareDialog(props: { instance: Instance; onClose: () => void }) {
           <>
             <Button onClick={onClose}>Cancelar</Button>
             <Button variant="primary" disabled={busy} onClick={() => void share()}>
-              {busy ? "Salvando…" : "Salvar arquivo"}
+              {busy ? "Exportando…" : "Exportar"}
             </Button>
           </>
         )}
@@ -186,7 +186,7 @@ function ShareDialog(props: { instance: Instance; onClose: () => void }) {
 const tabs = [
   { value: "content", label: "Conteúdo" },
   { value: "places", label: "Mundos" },
-  { value: "settings", label: "Ajustes" },
+  { value: "settings", label: "Configurações" },
   { value: "log", label: "Log" },
 ] as const;
 
@@ -212,13 +212,13 @@ export function InstanceDetail(props: {
           Voltar
         </Button>
         <div className="ml-auto">
-          <Tabs label="Partes da instância" value={tab} tabs={tabs} onChange={setTab} />
+          <Tabs label="Seções da instância" value={tab} tabs={tabs} onChange={setTab} />
         </div>
       </InstanceHero>
       <div className="mx-auto max-w-5xl">
         {data.problems[instance.id] ? (
           <section className="mb-8">
-            <h2 className="mb-3 text-[17px]">O jogo não abriu</h2>
+            <h2 className="mb-3 text-[17px]">Falha ao iniciar o jogo</h2>
             <Problems data={data} id={instance.id} run={run} onLog={() => setTab("log")} />
           </section>
         ) : (
@@ -262,11 +262,11 @@ export function InstanceDetail(props: {
                 {copying ? "Duplicando…" : "Duplicar"}
               </Button>
               <Button disabled={busy} onClick={() => setConfirming("config")}>
-                Aplicar config universal
+                Aplicar configuração universal
               </Button>
               {instance.background && (
                 <Button disabled={busy} onClick={() => void run(setBackground(instance.id, null))}>
-                  Voltar à paisagem original
+                  Restaurar fundo padrão
                 </Button>
               )}
               <Button variant="danger" disabled={busy} onClick={() => setConfirming("delete")}>
@@ -284,7 +284,7 @@ export function InstanceDetail(props: {
       {confirming === "delete" && (
         <Dialog title={`Excluir “${instance.name}”?`} onClose={() => setConfirming(null)}>
           <p className="mb-5 text-sm text-muted">
-            Os mundos e arquivos desta instância vão para a lixeira do sistema.
+            Todos os arquivos da instância, incluindo mundos, serão movidos para a lixeira.
           </p>
           <div className="flex justify-end gap-2">
             <Button onClick={() => setConfirming(null)}>Cancelar</Button>
@@ -301,10 +301,10 @@ export function InstanceDetail(props: {
         </Dialog>
       )}
       {confirming === "config" && (
-        <Dialog title="Aplicar config universal?" onClose={() => setConfirming(null)}>
+        <Dialog title="Aplicar configuração universal?" onClose={() => setConfirming(null)}>
           <p className="mb-5 text-sm text-muted">
-            O que você definiu na config universal substitui os ajustes desta instância. As opções
-            atuais do jogo ficam salvas em options.txt.bak.
+            As configurações desta instância serão substituídas. Um backup das opções do jogo será
+            salvo em options.txt.bak.
           </p>
           <div className="flex justify-end gap-2">
             <Button onClick={() => setConfirming(null)}>Cancelar</Button>

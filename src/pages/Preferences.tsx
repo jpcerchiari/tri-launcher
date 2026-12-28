@@ -9,13 +9,13 @@ import { playSound } from "../sounds";
 import { Accounts } from "./Accounts";
 
 const themes: { value: Theme; label: string; hint: string }[] = [
-  { value: "system", label: "Sistema", hint: "Acompanha o tema do computador" },
-  { value: "light", label: "Claro", hint: "Páginas claras com moldura escura" },
-  { value: "dark", label: "Escuro", hint: "Tudo escuro" },
+  { value: "system", label: "Sistema", hint: "Segue o tema do sistema" },
+  { value: "light", label: "Claro", hint: "Fundo claro" },
+  { value: "dark", label: "Escuro", hint: "Fundo escuro" },
 ];
 
 const shortcuts: [keys: string[], label: string][] = [
-  [["Ctrl", "1 a 6"], "Trocar de seção"],
+  [["Ctrl", "1 a 6"], "Alternar entre seções"],
   [["Ctrl", "F"], "Buscar mods e modpacks"],
   [["Esc"], "Voltar à lista de instâncias"],
 ];
@@ -54,15 +54,15 @@ function Version({ data, run }: { data: Snapshot; run: Run }) {
   const [checked, setChecked] = useState(false);
   const text = {
     none: !data.can_update
-      ? "Este build não se atualiza sozinho"
+      ? "Atualização automática indisponível nesta compilação"
       : checked
-        ? "Você já está na versão mais nova"
-        : "Versões novas são instaladas sozinhas",
+        ? "Nenhuma atualização disponível"
+        : "Atualizações automáticas ativadas",
     downloading: "version" in update ? `Baixando a versão ${update.version}` : "",
-    ready: "version" in update ? `Versão ${update.version} instalada, falta reiniciar` : "",
+    ready: "version" in update ? `Versão ${update.version} instalada. Reinicie para concluir.` : "",
     available:
       "version" in update
-        ? `A versão ${update.version} saiu, mas o launcher está em uma pasta que você não pode alterar`
+        ? `Versão ${update.version} disponível. O launcher não tem permissão para atualizar a pasta de instalação.`
         : "",
   }[update.state];
   return (
@@ -97,7 +97,7 @@ function Version({ data, run }: { data: Snapshot; run: Run }) {
                 setChecking(false);
               }}
             >
-              {checking ? "Procurando…" : "Procurar atualização"}
+              {checking ? "Verificando…" : "Verificar atualizações"}
             </Button>
           )
         )}
@@ -118,8 +118,8 @@ export function Preferences(props: {
         size="short"
         biome={sections.preferences}
         seed="ajustes"
-        title="Ajustes"
-        detail="Suas contas e o jeito do launcher."
+        title="Preferências"
+        detail="Contas, aparência e atualizações."
       />
       <div className="mx-auto max-w-5xl">
         <Accounts data={props.data} run={props.run} />
@@ -146,9 +146,9 @@ export function Preferences(props: {
             <h2 className="mb-3 text-[17px]">Sons</h2>
             <label className="flex items-center justify-between gap-4 rounded-xl border border-line bg-card p-4">
               <span>
-                <span className="block text-[14px] font-bold">Avisos sonoros</span>
+                <span className="block text-[14px] font-bold">Notificações sonoras</span>
                 <span className="block text-[13px] text-muted">
-                  Ao terminar uma instalação ou quando algo falha
+                  Conclusão de instalações e erros
                 </span>
               </span>
               <input

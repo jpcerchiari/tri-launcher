@@ -1,6 +1,7 @@
 import { useReducedMotion } from "motion/react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { type Skin, type Snapshot } from "./api";
+import { Wardrobe } from "./Wardrobe";
 import { AccountsDialog } from "./pages/Accounts";
 import { playTime } from "./time";
 import {
@@ -18,7 +19,7 @@ import { Button } from "./ui";
 import type { Run } from "./useLauncher";
 
 /** Altura do canvas em pixels da skin; o boneco tem 32. */
-const HEIGHT = 37;
+export const HEIGHT = 37;
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
 async function load(url: string) {
@@ -57,12 +58,12 @@ export function Face({ uuid }: { uuid: string }) {
   );
 }
 
-async function modelOf({ skin, cape, slim }: Skin) {
+export async function modelOf({ skin, cape, slim }: Omit<Skin, "id">) {
   if (!skin) return plainModel();
   return createModel(await load(skin), cape ? await load(cape) : null, slim);
 }
 
-function useModel(uuid: string | null) {
+export function useModel(uuid: string | null) {
   const skin = useSkin(uuid);
   const [loaded, setLoaded] = useState<{ uuid: string | null; model: Model } | null>(null);
   useEffect(() => {
@@ -165,13 +166,14 @@ function usePlayer(model: Model | null) {
   return { canvas, rotate };
 }
 
-/** Boneco da conta ativa, com a entrada para login e troca de conta. */
-export function Player({ data, run }: { data: Snapshot; run: Run }) {
-  const { accounts, active } = data.accounts;
-  const account = accounts.find(({ uuid }) => uuid === active);
-  const { canvas, rotate } = usePlayer(useModel(account?.uuid ?? null));
-  const total = data.instances.reduce((sum, { played }) => sum + played, 0);
-  const [choosing, setChoosing] = useState(false);
+/** Boneco que gira ao arrastar. Um clique sem arrastar chama `onClick`. */
+export function Stage(props: {
+  model: Model | null;
+  label: string;
+  className?: string;
+  onClick?: () => void;
+}) {
+  const { canvas, rotate } = usePlayer(props.model);
   const drag = useRef<{ x: number; y: number; far: boolean } | null>(null);
   const dragged = useRef(false);
 
@@ -187,45 +189,69 @@ export function Player({ data, run }: { data: Snapshot; run: Run }) {
   };
 
   return (
+    <button
+      type="button"
+      aria-label={props.label}
+      className={`relative min-h-0 cursor-grab touch-none rounded-lg active:cursor-grabbing ${props.className}`}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { x: event.clientX, y: event.clientY, far: false };
+        dragged.current = false;
+      }}
+      onPointerMove={move}
+      onPointerUp={() => {
+        drag.current = null;
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
+      onKeyDown={(event) => {
+        const step = { ArrowLeft: -30, ArrowRight: 30 }[event.key];
+        if (step) rotate(step, 0);
+        dragged.current = false;
+      }}
+      onClick={() => {
+        if (!dragged.current) props.onClick?.();
+      }}
+    >
+      <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
+    </button>
+  );
+}
+
+/** Boneco da conta ativa, com a entrada para login, contas e skins. */
+export function Player({ data, run }: { data: Snapshot; run: Run }) {
+  const { accounts, active } = data.accounts;
+  const account = accounts.find(({ uuid }) => uuid === active);
+  const model = useModel(account?.uuid ?? null);
+  const total = data.instances.reduce((sum, { played }) => sum + played, 0);
+  const [open, setOpen] = useState<"accounts" | "wardrobe" | null>(null);
+  const close = () => setOpen(null);
+
+  return (
     <div className="flex flex-col items-start md:items-center md:justify-end md:self-stretch">
-      <button
-        type="button"
-        aria-label={account ? `Skin de ${account.username}` : "Entrar com sua conta"}
-        className="relative hidden min-h-0 w-64 flex-1 md:max-h-[32rem] cursor-grab touch-none rounded-lg active:cursor-grabbing md:block"
-        onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = { x: event.clientX, y: event.clientY, far: false };
-          dragged.current = false;
-        }}
-        onPointerMove={move}
-        onPointerUp={() => {
-          drag.current = null;
-        }}
-        onPointerCancel={() => {
-          drag.current = null;
-        }}
-        onKeyDown={(event) => {
-          const step = { ArrowLeft: -30, ArrowRight: 30 }[event.key];
-          if (step) rotate(step, 0);
-          dragged.current = false;
-        }}
-        onClick={() => {
-          if (!dragged.current) setChoosing(true);
-        }}
-      >
-        <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
-      </button>
-      <Button variant="glass" className="max-w-64" onClick={() => setChoosing(true)}>
-        <span className="truncate">{account ? account.username : "Entrar"}</span>
-        {account && <span className="font-medium text-white/65">Trocar</span>}
-      </Button>
+      <Stage
+        model={model}
+        label={account ? `Alterar a skin de ${account.username}` : "Entrar com uma conta Microsoft"}
+        className="hidden w-64 flex-1 md:block md:max-h-[32rem]"
+        onClick={() => setOpen(account ? "wardrobe" : "accounts")}
+      />
+      <div className="flex max-w-64 gap-2">
+        <Button variant="glass" className="min-w-0 shrink" onClick={() => setOpen("accounts")}>
+          <span className="truncate">{account ? account.username : "Entrar"}</span>
+        </Button>
+        <Button variant="glass" onClick={() => setOpen("wardrobe")}>
+          Skins
+        </Button>
+      </div>
       {data.instances.length > 1 && total >= 60 && (
         <p className="mt-2 text-xs font-medium text-white/80 tabular-nums">
-          {playTime(total)} de jogo no total
+          {playTime(total)} jogadas
         </p>
       )}
-      {choosing && <AccountsDialog data={data} run={run} onClose={() => setChoosing(false)} />}
+      {open === "accounts" && <AccountsDialog data={data} run={run} onClose={close} />}
+      {open === "wardrobe" && <Wardrobe account={account} onClose={close} />}
     </div>
   );
 }

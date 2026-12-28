@@ -122,6 +122,16 @@ export interface Skin {
   skin: string | null;
   cape: string | null;
   slim: boolean;
+  /** A mesma de `Outfit`, quando a skin está guardada. */
+  id: string | null;
+}
+
+/** Skin guardada no guarda-roupa. */
+export interface Outfit {
+  id: string;
+  name: string;
+  slim: boolean;
+  image: string;
 }
 
 export interface Account {
@@ -248,6 +258,16 @@ export const play = (id: string, join: Join | null = null) => invoke<void>("play
 /** Sem instância, os recentes de todas. */
 export const listPlaces = (id: string | null) => invoke<Place[]>("list_places", { id });
 export const pingServer = (address: string) => invoke<Players>("ping_server", { address });
+export const listOutfits = () => invoke<Outfit[]>("list_outfits");
+/** Skins de arquivos; `null` se a pessoa cancelar. */
+export const pickOutfits = () => invoke<string | null>("pick_outfits");
+export const outfitOfPlayer = (name: string) => invoke<string>("outfit_of_player", { name });
+export const keepCurrentSkin = ({ uuid, username }: Account) =>
+  invoke<string>("keep_current_skin", { uuid, name: username });
+export const setOutfitSlim = (id: string, slim: boolean) =>
+  invoke<void>("set_outfit_slim", { id, slim });
+export const removeOutfit = (id: string) => invoke<void>("remove_outfit", { id });
+export const wearOutfit = (id: string) => invoke<void>("wear_outfit", { id });
 export const listShots = () => invoke<Shot[]>("list_shots");
 export const deleteShot = ({ instance, file }: Shot) =>
   invoke<void>("delete_shot", { id: instance, file });

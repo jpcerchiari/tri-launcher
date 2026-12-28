@@ -43,7 +43,7 @@ function Viewer(props: {
   return (
     <dialog
       ref={ref}
-      aria-label={`Print de ${name}`}
+      aria-label={`Captura de ${name}`}
       onClose={props.onClose}
       onKeyDown={({ key }) => {
         const step = { ArrowLeft: -1, ArrowRight: 1 }[key];
@@ -55,7 +55,7 @@ function Viewer(props: {
         <img
           key={key}
           src={shotUrl("full", shot)}
-          alt={`Print de ${name}, ${day(shot.taken)}`}
+          alt={`Captura de ${name},  ${day(shot.taken)}`}
           className="min-h-0 flex-1 rounded-lg object-contain"
         />
         <div className="flex flex-wrap items-center gap-2">
@@ -67,7 +67,7 @@ function Viewer(props: {
             <>
               <p className="text-[13px]">Mandar para a lixeira?</p>
               <Button variant="glass" onClick={() => setConfirming(false)}>
-                Não
+                Cancelar
               </Button>
               <Button
                 variant="glass"
@@ -91,20 +91,20 @@ function Viewer(props: {
                   )
                 }
               >
-                {done ? "É o fundo da instância" : "Usar como fundo"}
+                {done ? "Fundo definido" : "Definir como fundo"}
               </Button>
               <Button variant="glass" onClick={() => void run(showShot(shot))}>
-                Abrir fora do launcher
+                Abrir em outro aplicativo
               </Button>
               <Button variant="glass" onClick={() => setConfirming(true)}>
                 Excluir
               </Button>
             </>
           )}
-          <Button variant="glass" aria-label="Print anterior" onClick={() => props.onMove(-1)}>
+          <Button variant="glass" aria-label="Captura anterior" onClick={() => props.onMove(-1)}>
             ←
           </Button>
-          <Button variant="glass" aria-label="Próximo print" onClick={() => props.onMove(1)}>
+          <Button variant="glass" aria-label="Próxima captura" onClick={() => props.onMove(1)}>
             →
           </Button>
           <Button variant="glass" onClick={() => ref.current?.close()}>
@@ -141,11 +141,11 @@ export function Gallery({ data, run }: { data: Snapshot; run: Run }) {
         biome={sections.gallery}
         seed="prints"
         image={shown[0] && shotUrl("full", shown[0])}
-        title="Prints"
+        title="Capturas de tela"
         detail={
           shown[0]
-            ? `O mais novo é de ${nameOf(shown[0])}, ${day(shown[0].taken)}.`
-            : "O que você fotografou em todas as instâncias, em um lugar só."
+            ? `Mais recente: ${nameOf(shown[0])}, ${day(shown[0].taken)}`
+            : "Capturas de todas as instâncias."
         }
       >
         {owners.length > 1 && (
@@ -166,7 +166,7 @@ export function Gallery({ data, run }: { data: Snapshot; run: Run }) {
       </Hero>
       {shots?.length === 0 && (
         <p className="rounded-xl border border-line bg-card p-8 text-center text-[13px] text-muted">
-          Nenhum print ainda. Aperte F2 no jogo e ele aparece aqui.
+          Nenhuma captura de tela. Pressione F2 durante o jogo para criar uma.
         </p>
       )}
       {[...months].map(([title, list]) => (
@@ -185,7 +185,7 @@ export function Gallery({ data, run }: { data: Snapshot; run: Run }) {
                 >
                   <img
                     src={shotUrl("thumb", shot)}
-                    alt={`Print de ${nameOf(shot)}, ${day(shot.taken)}`}
+                    alt={`Captura de ${nameOf(shot)}, ${day(shot.taken)}`}
                     loading="lazy"
                     className="size-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
                   />

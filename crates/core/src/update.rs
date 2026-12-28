@@ -65,12 +65,16 @@ pub async fn latest(downloader: &Downloader, url: &str, current: &str) -> Result
         .assets
         .into_iter()
         .find(|asset| asset.name == PACKAGE)
-        .ok_or(Error::Update("o release não tem o pacote para Linux"))?;
+        .ok_or(Error::Update(
+            "a versão publicada não contém o pacote para Linux",
+        ))?;
     let sha256 = package
         .digest
         .as_deref()
         .and_then(|digest| digest.strip_prefix("sha256:"))
-        .ok_or(Error::Update("o release não informa o SHA-256 do pacote"))?;
+        .ok_or(Error::Update(
+            "a versão publicada não informa o SHA-256 do pacote",
+        ))?;
     Ok(Some(Release {
         version: version.to_owned(),
         page: latest.html_url,
@@ -128,7 +132,7 @@ pub async fn install(
         // Um launcher que não abre não teria como se consertar.
         if reported_version(&new).await? != release.version {
             return Err(Error::Update(
-                "a versão nova não abre neste computador; pode faltar atualizar o sistema",
+                "a nova versão não é compatível com este sistema; atualize os pacotes e tente novamente",
             ));
         }
         fs::File::open(&new)
@@ -164,7 +168,7 @@ fn unpack(package: &Path) -> Result<Vec<u8>> {
             return Ok(bytes);
         }
     }
-    Err(Error::Update("o pacote não tem o launcher"))
+    Err(Error::Update("o pacote baixado é inválido"))
 }
 
 /// Roda `--version`, que só responde se o sistema tiver as bibliotecas certas.

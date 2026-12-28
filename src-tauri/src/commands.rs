@@ -16,6 +16,7 @@ use launcher_core::{
     settings::{Settings, Theme},
     skins::Skin,
     version::Manifest,
+    wardrobe::{Outfit, data_url},
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -29,8 +30,16 @@ use crate::{
 
 type Reply<T> = Result<T, String>;
 
-fn text(error: impl ToString) -> String {
-    error.to_string()
+/// Erro como frase, para a interface.
+pub fn text(error: impl ToString) -> String {
+    let error = error.to_string();
+    let mut letters = error.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    let mut sentence: String = first.chain(letters).collect();
+    if !sentence.ends_with(['.', '!', '?', '…']) {
+        sentence.push('.');
+    }
+    sentence
 }
 
 #[derive(Serialize)]
@@ -209,7 +218,7 @@ pub fn update_instance(
 }
 
 fn reserve(app: &AppHandle, id: &str) -> Reply<Reservation> {
-    Reservation::new(app, id).ok_or_else(|| "feche o jogo antes de fazer isso".to_owned())
+    Reservation::new(app, id).ok_or_else(|| "Feche o jogo antes de continuar.".to_owned())
 }
 
 /// Busca no Modrinth, limitada ao que serve na instância, se houver uma.
@@ -581,6 +590,77 @@ pub async fn read_skin(
     }
 }
 
+#[tauri::command(async)]
+pub fn list_outfits(state: State<'_, AppState>) -> Reply<Vec<Outfit>> {
+    state.wardrobe.list().map_err(text)
+}
+
+/// Guarda skins de arquivos escolhidos pela pessoa. Devolve a última.
+#[tauri::command(async)]
+pub fn pick_outfits(app: AppHandle, state: State<'_, AppState>) -> Reply<Option<String>> {
+    let dialog = app.dialog().file().add_filter("Skins", &["png"]);
+    let mut last = None;
+    for file in dialog.blocking_pick_files().into_iter().flatten() {
+        let path = file.into_path().map_err(text)?;
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let png = std::fs::read(&path).map_err(text)?;
+        last = Some(state.wardrobe.add(&png, &name, None).map_err(text)?);
+    }
+    Ok(last)
+}
+
+/// Guarda uma cópia da skin de outro jogador.
+#[tauri::command]
+pub async fn outfit_of_player(state: State<'_, AppState>, name: String) -> Reply<String> {
+    let skin = state.skins.of_player(&name).await.map_err(text)?;
+    let image = skin
+        .skin
+        .ok_or_else(|| format!("{} usa a skin padrão do jogo.", name.trim()))?;
+    state
+        .wardrobe
+        .add_data(&image, &name, skin.slim)
+        .map_err(text)
+}
+
+/// Guarda a skin que a conta usa agora.
+#[tauri::command]
+pub async fn keep_current_skin(
+    state: State<'_, AppState>,
+    uuid: String,
+    name: String,
+) -> Reply<String> {
+    let skin = state.skins.fetch(&uuid).await.map_err(text)?;
+    let image = skin.skin.ok_or("Esta conta usa a skin padrão do jogo.")?;
+    state
+        .wardrobe
+        .add_data(&image, &name, skin.slim)
+        .map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn set_outfit_slim(state: State<'_, AppState>, id: String, slim: bool) -> Reply<()> {
+    state.wardrobe.set_slim(&id, slim).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn remove_outfit(state: State<'_, AppState>, id: String) -> Reply<()> {
+    state.wardrobe.remove(&id).map_err(text)
+}
+
+/// Aplica uma skin guardada na conta ativa.
+#[tauri::command]
+pub async fn wear_outfit(state: State<'_, AppState>, id: String) -> Reply<()> {
+    let outfit = state.wardrobe.get(&id).map_err(text)?;
+    let png = state.wardrobe.png(&id).map_err(text)?;
+    let image = data_url(&png);
+    let uuid = state
+        .accounts
+        .upload_skin(png, outfit.slim)
+        .await
+        .map_err(text)?;
+    state.skins.replace(&uuid, image, outfit.slim).map_err(text)
+}
+
 #[tauri::command]
 pub async fn remove_account(app: AppHandle, state: State<'_, AppState>, uuid: String) -> Reply<()> {
     state.accounts.remove(&uuid).await.map_err(text)?;
@@ -602,7 +682,7 @@ fn open(target: &str) -> Reply<()> {
         .env_remove("WEBKIT_DISABLE_DMABUF_RENDERER")
         .env_remove("JSC_useJIT")
         .spawn()
-        .map_err(|e| format!("não foi possível abrir {target}: {e}"))?;
+        .map_err(|e| format!("Não foi possível abrir {target}: {e}"))?;
     std::thread::spawn(move || child.wait());
     Ok(())
 }
@@ -646,7 +726,7 @@ pub async fn check_update(app: AppHandle) -> Reply<()> {
 #[tauri::command]
 pub fn restart(app: AppHandle, state: State<'_, AppState>) -> Reply<()> {
     if !state.games.status().is_empty() {
-        return Err("espere o jogo ou a instalação terminar para reiniciar".into());
+        return Err("Aguarde o término do jogo ou da instalação para reiniciar.".into());
     }
     app.request_restart();
     Ok(())

@@ -27,11 +27,11 @@ function UpdateButton({ data, run }: { data: Snapshot; run: Run }) {
     <button
       type="button"
       disabled={busy}
-      title={busy ? "Espere o jogo ou a instalação terminar" : `Versão ${update.version}`}
+      title={busy ? "Aguarde o término do jogo ou da instalação" : `Versão ${update.version}`}
       onClick={() => void run(ready ? restart() : openRelease())}
       className="mr-2 h-7 rounded-md bg-accent px-3 text-xs font-bold text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
     >
-      {ready ? "Reiniciar para atualizar" : `Baixar a versão ${update.version}`}
+      {ready ? "Reiniciar para atualizar" : `Baixar versão ${update.version}`}
     </button>
   );
 }

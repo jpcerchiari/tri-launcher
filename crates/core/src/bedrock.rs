@@ -80,15 +80,15 @@ impl Bedrock {
     pub fn missing(&self, managed: &Managed) -> Option<&'static str> {
         match self.engine {
             Engine::Managed if !managed.installed() => {
-                Some("Instale o jogo com a conta Microsoft que o comprou.")
+                Some("Requer uma conta Microsoft que possua o jogo.")
             }
             Engine::Umu if self.exe.trim().is_empty() => {
-                Some("Escolha o Minecraft.Windows.exe do jogo instalado.")
+                Some("Selecione o arquivo Minecraft.Windows.exe.")
             }
-            Engine::Umu if self.prefix.trim().is_empty() => Some("Escolha a pasta do prefixo."),
-            Engine::Umu if !in_path("umu-run") => Some("Instale o umu-launcher."),
+            Engine::Umu if self.prefix.trim().is_empty() => Some("Selecione a pasta do prefixo."),
+            Engine::Umu if !in_path("umu-run") => Some("Requer o pacote umu-launcher."),
             Engine::Command if self.command.trim().is_empty() => {
-                Some("Informe o comando que abre o Bedrock.")
+                Some("Informe o comando de execução do Bedrock.")
             }
             _ => None,
         }
@@ -136,7 +136,7 @@ impl Bedrock {
     fn users(&self) -> Result<Vec<PathBuf>> {
         let prefix = Path::new(self.prefix.trim());
         if self.prefix.trim().is_empty() {
-            return Err(Error::BedrockSetup("Escolha a pasta do prefixo."));
+            return Err(Error::BedrockSetup("Selecione a pasta do prefixo."));
         }
         let mut found = Vec::new();
         for drive in ["drive_c", "pfx/drive_c"] {
@@ -150,7 +150,7 @@ impl Bedrock {
             }
         }
         Err(Error::BedrockSetup(
-            "Abra o Bedrock uma vez antes de importar: a pasta do jogo ainda não existe.",
+            "Pasta do jogo não encontrada. Inicie o Bedrock uma vez antes de importar.",
         ))
     }
 
@@ -176,7 +176,7 @@ impl Bedrock {
             users.into_iter().find(is_shared)
         };
         let user = user.ok_or(Error::BedrockSetup(
-            "Abra o Bedrock e entre na sua conta uma vez antes de importar.",
+            "Inicie o Bedrock e entre na sua conta antes de importar.",
         ))?;
         Ok(user.join("games/com.mojang").join(kind.folder()))
     }

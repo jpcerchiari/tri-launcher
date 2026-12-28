@@ -89,7 +89,7 @@ export function ContentList(props: {
                 load();
               }}
             >
-              Desfazer última mudança
+              Desfazer última alteração
             </Button>
           )}
           {items.length > 0 && (
@@ -98,9 +98,11 @@ export function ContentList(props: {
               onClick={async () => {
                 setMessage(null);
                 const changed = await run(updateContent(id));
-                if (changed === 0) setMessage("Tudo já está na versão mais nova.");
+                if (changed === 0) setMessage("Todo o conteúdo está atualizado.");
                 if (changed)
-                  setMessage(`${changed} ${changed === 1 ? "item mudou" : "itens mudaram"}.`);
+                  setMessage(
+                    `${changed} ${changed === 1 ? "item atualizado" : "itens atualizados"}.`,
+                  );
                 load();
               }}
             >
@@ -120,8 +122,8 @@ export function ContentList(props: {
       {items.length === 0 ? (
         <p className="rounded-xl border border-line bg-card p-8 text-center text-[13px] text-balance text-muted">
           {props.instance.loader
-            ? "Nenhum mod, resource pack ou shader instalado."
-            : "Nenhum resource pack ou shader instalado. Para usar mods, crie a instância com um loader."}
+            ? "Nenhum conteúdo instalado."
+            : "Nenhum conteúdo instalado. Mods exigem uma instância com loader."}
         </p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-2.5">
@@ -157,7 +159,7 @@ export function ContentList(props: {
                       kinds[item.kind],
                       item.version_number,
                       item.dependency && "dependência",
-                      item.from_pack && "do modpack",
+                      item.from_pack && "incluído no modpack",
                     ]
                       .filter(Boolean)
                       .join(", ")}

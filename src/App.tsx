@@ -26,10 +26,10 @@ import { useLauncher } from "./useLauncher";
 const pages = [
   { id: "instances", label: "Instâncias", short: "Jogar", icon: instancesIcon },
   { id: "mods", label: "Mods e modpacks", short: "Mods", icon: modsIcon },
-  { id: "gallery", label: "Prints", short: "Prints", icon: galleryIcon },
-  { id: "config", label: "Config universal", short: "Config", icon: configIcon },
+  { id: "gallery", label: "Capturas de tela", short: "Capturas", icon: galleryIcon },
+  { id: "config", label: "Configuração universal", short: "Config.", icon: configIcon },
   { id: "bedrock", label: "Bedrock", short: "Bedrock", icon: bedrockIcon },
-  { id: "preferences", label: "Ajustes", short: "Ajustes", icon: preferencesIcon },
+  { id: "preferences", label: "Preferências", short: "Preferências", icon: preferencesIcon },
 ] as const;
 
 type PageId = (typeof pages)[number]["id"];

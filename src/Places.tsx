@@ -68,7 +68,7 @@ function usePlayers(places: Place[] | null) {
 
 function online(players: Players | null | undefined) {
   if (players === undefined) return "Consultando…";
-  return players ? `${number.format(players.online)} online` : "Fora do ar";
+  return players ? `${number.format(players.online)} online` : "Offline";
 }
 
 function Icon({ kind, src }: { kind: Join["kind"]; src: string | null | undefined }) {
@@ -100,8 +100,8 @@ function Icon({ kind, src }: { kind: Join["kind"]; src: string | null | undefine
 
 /** Se dá para entrar agora, e por que não daria. */
 function blocked(data: Snapshot, place: Place) {
-  if (!data.can_play) return "Entre com sua conta Microsoft";
-  if (data.status[place.instance]) return "Esta instância está em uso";
+  if (!data.can_play) return "Requer uma conta Microsoft";
+  if (data.status[place.instance]) return "Instância em uso";
   return undefined;
 }
 
@@ -117,7 +117,7 @@ export function RecentPlaces(props: {
   if (!places?.length) return null;
   return (
     <section className="mb-7">
-      <h2 className="mb-2.5 text-[13px] text-white/75">Continuar de onde parou</h2>
+      <h2 className="mb-2.5 text-[13px] text-white/75">Acesso rápido</h2>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {places.map((place) => {
           const { join, name } = place;
@@ -132,7 +132,9 @@ export function RecentPlaces(props: {
                 disabled={Boolean(reason)}
                 title={
                   reason ??
-                  (place.direct ? undefined : "O jogo abre no menu; esta versão não entra direto")
+                  (place.direct
+                    ? undefined
+                    : "Esta versão do Minecraft não permite entrar diretamente. O jogo será aberto no menu principal.")
                 }
                 onClick={() => {
                   props.onSelect(place.instance);
@@ -164,7 +166,7 @@ export function PlaceList({ id, data, run }: { id: string; data: Snapshot; run: 
   if (places.length === 0) {
     return (
       <p className="rounded-xl border border-line bg-card p-8 text-center text-[13px] text-muted">
-        Os mundos e os servidores que você salvar no jogo aparecem aqui.
+        Nenhum mundo ou servidor salvo.
       </p>
     );
   }
@@ -194,7 +196,7 @@ export function PlaceList({ id, data, run }: { id: string; data: Snapshot; run: 
                   <p className="truncate text-xs text-muted tabular-nums">
                     {kind === "server"
                       ? `${count ? `${number.format(count.online)} de ${number.format(count.max)} online` : online(count)}, ${join.target}`
-                      : date && `Jogado em ${date}`}
+                      : date && `Último acesso em ${date}`}
                   </p>
                 </div>
                 <Button
@@ -203,7 +205,7 @@ export function PlaceList({ id, data, run }: { id: string; data: Snapshot; run: 
                   title={reason}
                   onClick={() => void run(play(id, join))}
                 >
-                  {place.direct ? "Entrar" : "Abrir o jogo"}
+                  {place.direct ? "Entrar" : "Abrir jogo"}
                 </Button>
               </li>
             );

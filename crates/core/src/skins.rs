@@ -3,12 +3,14 @@
 use std::path::PathBuf;
 
 use base64::{Engine, prelude::BASE64_STANDARD};
+use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Error, Result, files, paths::safe_join};
+use crate::{Error, Result, files, paths::safe_join, wardrobe::inspect};
 
 const PROFILE: &str = "https://sessionserver.mojang.com/session/minecraft/profile";
+const PLAYERS: &str = "https://api.mojang.com/users/profiles/minecraft";
 const TEXTURES: &str = "textures.minecraft.net";
 const MAX_BYTES: usize = 1 << 20;
 
@@ -20,6 +22,9 @@ pub struct Skin {
     pub cape: Option<String>,
     /// Modelo de braços finos.
     pub slim: bool,
+    /// Identidade no guarda-roupa.
+    #[serde(default)]
+    pub id: Option<String>,
 }
 
 pub struct Skins {
@@ -46,17 +51,52 @@ impl Skins {
 
     pub async fn fetch(&self, uuid: &str) -> Result<Skin> {
         let path = self.path(uuid)?;
+        let skin = self.download(uuid).await?;
+        files::write_json(&path, &skin)?;
+        Ok(skin)
+    }
+
+    async fn download(&self, uuid: &str) -> Result<Skin> {
         let response = self.client.get(format!("{PROFILE}/{uuid}")).send().await?;
         let body = response.error_for_status()?.bytes().await?;
         // Um perfil desconhecido vem sem corpo e fica sem skin.
         let textures = textures(&serde_json::from_slice(&body).unwrap_or_default());
-        let skin = Skin {
-            skin: self.image(textures.skin).await?,
+        let skin = self.image(textures.skin).await?;
+        Ok(Skin {
+            id: skin.as_deref().and_then(identity),
+            skin,
             cape: self.image(textures.cape).await?,
             slim: textures.slim,
-        };
-        files::write_json(&path, &skin)?;
-        Ok(skin)
+        })
+    }
+
+    /// Skin de um jogador qualquer, pelo nome.
+    pub async fn of_player(&self, name: &str) -> Result<Skin> {
+        let name = name.trim();
+        let unknown = || Error::UnknownPlayer(name.to_owned());
+        let valid = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        if name.is_empty() || name.len() > 16 || !name.chars().all(valid) {
+            return Err(unknown());
+        }
+        let response = self.client.get(format!("{PLAYERS}/{name}")).send().await?;
+        if matches!(
+            response.status(),
+            StatusCode::NOT_FOUND | StatusCode::NO_CONTENT
+        ) {
+            return Err(unknown());
+        }
+        let player: Value = response.error_for_status()?.json().await?;
+        let id = player["id"].as_str().ok_or_else(unknown)?;
+        self.download(id).await
+    }
+
+    /// Guarda a skin recém-aplicada, sem esperar o perfil público mudar.
+    pub fn replace(&self, uuid: &str, image: String, slim: bool) -> Result<()> {
+        let mut skin = self.cached(uuid)?.unwrap_or_default();
+        skin.id = identity(&image);
+        skin.skin = Some(image);
+        skin.slim = slim;
+        files::write_json(&self.path(uuid)?, &skin)
     }
 
     async fn image(&self, url: Option<String>) -> Result<Option<String>> {
@@ -73,6 +113,12 @@ impl Skins {
         }
         safe_join(&self.dir, &format!("{uuid}.json"))
     }
+}
+
+fn identity(image: &str) -> Option<String> {
+    let (_, base64) = image.split_once(";base64,")?;
+    let png = BASE64_STANDARD.decode(base64).ok()?;
+    Some(inspect(&png).ok()?.0)
 }
 
 fn textures(profile: &Value) -> Textures {

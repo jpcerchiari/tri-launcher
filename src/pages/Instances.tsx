@@ -30,7 +30,7 @@ const stages = {
   loader: "Instalando o loader",
   assets: "Baixando os recursos",
   content: "Baixando conteúdo",
-  engine: "Baixando o motor do Bedrock",
+  engine: "Baixando componentes do Bedrock",
   bedrock: "Instalando o Bedrock",
 };
 
@@ -65,7 +65,7 @@ export function PlayButton(props: { data: Snapshot; id: string; run: Run; big?: 
       variant="primary"
       className={className}
       disabled={!data.can_play}
-      title={data.can_play ? undefined : "Entre com sua conta Microsoft"}
+      title={data.can_play ? undefined : "Requer uma conta Microsoft"}
       onClick={() => void run(play(id))}
     >
       Jogar
@@ -75,7 +75,7 @@ export function PlayButton(props: { data: Snapshot; id: string; run: Run; big?: 
 
 export function StatusLine(props: { data: Snapshot; id: string; progress?: Progress }) {
   const status = props.data.status[props.id];
-  if (status === "running") return <>Jogo aberto</>;
+  if (status === "running") return <>Em execução</>;
   if (status !== "installing") return null;
   const { progress } = props;
   if (progress?.stage === "loader") return <>{stages.loader}…</>;
@@ -96,7 +96,7 @@ function InstanceDetails(props: { instance: Instance; data: Snapshot; progress?:
     <>
       {`Minecraft ${describe(instance)}, ${when(instance.last_played)}${played(instance)}`}
       {!data.can_play && (
-        <span className="mt-1 block">Para jogar, entre com sua conta Microsoft.</span>
+        <span className="mt-1 block">Entre com uma conta Microsoft para jogar.</span>
       )}
     </>
   );
@@ -142,9 +142,9 @@ function played({ played }: Instance) {
 }
 
 function when(seconds: number | null) {
-  if (!seconds) return "nunca jogada";
+  if (!seconds) return "nunca iniciada";
   const date = new Date(seconds * 1000);
-  return `jogada em ${date.toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}`;
+  return `última sessão em ${date.toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}`;
 }
 
 function CreateDialog(props: {
@@ -177,7 +177,7 @@ function CreateDialog(props: {
     if (kind) {
       const found = await loaderVersions(kind, selected);
       const best = found.find(({ stable }) => stable) ?? found[0];
-      if (!best) throw `o ${loaderNames[kind]} ainda não existe para o Minecraft ${selected}`;
+      if (!best) throw `O ${loaderNames[kind]} não está disponível para o Minecraft ${selected}.`;
       loader = { kind, version: best.version };
     }
     return createInstance(name.trim() || selected, selected, loader);
@@ -238,7 +238,7 @@ function CreateDialog(props: {
             checked={snapshots}
             onChange={(e) => setSnapshots(e.target.checked)}
           />
-          Mostrar snapshots e versões antigas
+          Exibir snapshots e versões antigas
         </label>
         <fieldset className="text-[13px]">
           <legend className="mb-1.5">Mods</legend>
@@ -268,7 +268,7 @@ function CreateDialog(props: {
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             className="mr-auto tabular-nums"
-            title="Abre um arquivo .mrpack, como o que um amigo compartilhou"
+            title="Importar uma instância no formato .mrpack"
             disabled={busy !== null}
             onClick={() => start("import")}
           >
@@ -343,7 +343,7 @@ export function Instances(props: {
                     className="h-12 px-5"
                     onClick={() => props.onOpen(selected.id)}
                   >
-                    Mods e ajustes
+                    Gerenciar
                   </Button>
                 </InstanceActions>
                 <div className="flex gap-2 md:ml-auto">
@@ -405,7 +405,7 @@ export function Instances(props: {
             <div className="min-w-0">
               <HeroText
                 title="Nenhuma instância"
-                detail="Crie a primeira ou comece por um modpack pronto. Cada uma tem sua versão, seus mundos e seus mods."
+                detail="Crie uma instância ou instale um modpack para começar."
               />
               <div className="mt-7 flex flex-wrap gap-3">
                 <Button
@@ -416,7 +416,7 @@ export function Instances(props: {
                   Nova instância
                 </Button>
                 <Button variant="glass" className="h-12 px-6" onClick={props.onExplore}>
-                  Ver modpacks
+                  Explorar modpacks
                 </Button>
               </div>
             </div>

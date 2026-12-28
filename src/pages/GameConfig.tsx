@@ -21,8 +21,8 @@ const languages = [
 
 const toggles = [
   { value: "", label: "Padrão do jogo" },
-  { value: "true", label: "Ligado" },
-  { value: "false", label: "Desligado" },
+  { value: "true", label: "Ativado" },
+  { value: "false", label: "Desativado" },
 ];
 
 const volumes = [
@@ -102,11 +102,11 @@ function KeyButton(props: {
   return (
     <button
       type="button"
-      aria-label={`${props.label}: ${waiting ? "aperte uma tecla" : keyLabel(props.value)}`}
+      aria-label={`${props.label}: ${waiting ? "pressione uma tecla" : keyLabel(props.value)}`}
       onClick={() => setWaiting(true)}
       className={`h-8 w-full truncate rounded-md border border-line px-2 text-[13px] font-medium transition-colors ${waiting ? "bg-accent text-on-accent" : "bg-bg hover:bg-hover"}`}
     >
-      {waiting ? "Aperte uma tecla…" : keyLabel(props.value)}
+      {waiting ? "Pressione uma tecla" : keyLabel(props.value)}
     </button>
   );
 }
@@ -186,7 +186,9 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
               <Row
                 label={label}
                 hint={
-                  (used.get(key)?.length ?? 0) > 1 ? "Tecla usada em mais de uma ação" : undefined
+                  (used.get(key)?.length ?? 0) > 1
+                    ? "Tecla atribuída a mais de uma ação"
+                    : undefined
                 }
                 onReset={
                   custom === undefined
@@ -208,10 +210,10 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
         size="short"
         biome={sections.config}
         seed="config"
-        title="Config universal"
-        detail="Vale para toda instância nova do Java. Nas que já existem, use “Aplicar config universal” dentro da instância."
+        title="Configuração universal"
+        detail="Aplicada automaticamente às novas instâncias da Java Edition."
       >
-        <Tabs label="Tipo de ajuste" value={tab} tabs={tabs} onChange={setTab} />
+        <Tabs label="Categoria" value={tab} tabs={tabs} onChange={setTab} />
       </Hero>
       <div className="mx-auto max-w-5xl">
         {tab === "controls" && (
@@ -374,7 +376,7 @@ export function GameConfigPage(props: { initial: GameConfig; totalMemoryMb: numb
                 label="Argumentos do Java"
                 spellCheck={false}
                 defaultValue={config.jvm_args.join(" ")}
-                placeholder="Vazio usa os recomendados pela versão"
+                placeholder="Recomendados para a versão"
                 onChange={(e) => change({ jvm_args: splitArgs(e.target.value) })}
               />
             </div>

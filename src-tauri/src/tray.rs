@@ -46,7 +46,7 @@ impl Tray for GameTray {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         vec![
             StandardItem {
-                label: "Abrir o Tri Launcher".into(),
+                label: "Abrir Tri Launcher".into(),
                 activate: Box::new(|tray: &mut Self, _| open(&tray.app)),
                 ..Default::default()
             }

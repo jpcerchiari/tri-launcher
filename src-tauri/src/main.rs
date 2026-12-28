@@ -24,6 +24,7 @@ use launcher_core::{
     paths::Paths,
     settings::Settings,
     skins::Skins,
+    wardrobe::Wardrobe,
 };
 use tauri::{Manager, RunEvent, async_runtime::JoinHandle};
 
@@ -34,6 +35,7 @@ pub struct AppState {
     downloader: Downloader,
     accounts: Accounts,
     skins: Skins,
+    wardrobe: Wardrobe,
     instances: Instances,
     content: Content,
     managed: Managed,
@@ -149,6 +151,13 @@ fn main() {
             commands::set_active_account,
             commands::remove_account,
             commands::read_skin,
+            commands::list_outfits,
+            commands::pick_outfits,
+            commands::outfit_of_player,
+            commands::keep_current_skin,
+            commands::set_outfit_slim,
+            commands::remove_outfit,
+            commands::wear_outfit,
             commands::ui_ready,
             commands::check_update,
             commands::restart,
@@ -182,6 +191,7 @@ fn main() {
             app.manage(AppState {
                 managed: Managed::new(&paths),
                 skins: Skins::new(downloader.client().clone(), paths.root.join("skins")),
+                wardrobe: Wardrobe::new(paths.root.join("wardrobe")),
                 content: Content::new(&paths, downloader.clone(), instances.clone()),
                 instances,
                 paths,

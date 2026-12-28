@@ -141,14 +141,14 @@ export function Keyboard(props: {
       </div>
       <p className="mt-4 h-5 truncate text-[13px] text-muted">
         {props.waiting ? (
-          <b className="text-text">Aperte a tecla nova para “{props.waiting}”. Esc cancela.</b>
+          <b className="text-text">Pressione a nova tecla para “{props.waiting}”. Esc cancela.</b>
         ) : shown && actions ? (
           <>
             <b className="text-text">{keyLabel(shown)}</b>{" "}
             {actions.map(({ label }) => label).join(" e ")}
           </>
         ) : (
-          "Passe o mouse em uma tecla para ver o que ela faz. Clique para trocar."
+          "Clique em uma tecla em uso para alterar o controle."
         )}
       </p>
     </div>

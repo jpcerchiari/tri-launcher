@@ -34,15 +34,15 @@ function LoginDialog({ onClose }: { onClose: () => void }) {
       ) : code ? (
         <div className="text-sm">
           <p className="text-muted">
-            Digite este código em <span className="text-text select-text">{code.url}</span>:
+            Acesse <span className="text-text select-text">{code.url}</span> e insira o código:
           </p>
           <p className="my-4 text-center display text-3xl tracking-widest select-text">
             {code.code}
           </p>
-          <p className="text-muted">Esta janela fecha sozinha quando o login terminar.</p>
+          <p className="text-muted">Aguardando a confirmação do login.</p>
         </div>
       ) : (
-        <p className="text-sm text-muted">Pedindo um código à Microsoft…</p>
+        <p className="text-sm text-muted">Gerando código de acesso…</p>
       )}
       <div className="mt-5 flex justify-end">
         <Button onClick={onClose}>{error ? "Fechar" : "Cancelar"}</Button>
@@ -87,9 +87,9 @@ function AccountList(props: { data: Snapshot; run: Run; onChoose?: () => void })
         <p className="max-w-xs text-[13px] text-muted">
           {data.can_login
             ? accounts.length
-              ? "A conta marcada é usada para jogar."
-              : "Entre com a conta Microsoft que tem o Minecraft."
-            : "O login depende de um registro na Microsoft que este build ainda não tem."}
+              ? "A conta selecionada será usada para jogar."
+              : "Use a conta Microsoft que possui o Minecraft."
+            : "Login indisponível nesta compilação."}
         </p>
         <Button disabled={!data.can_login} onClick={() => setEntering(true)}>
           Adicionar conta
@@ -152,8 +152,8 @@ export function Accounts({ data, run }: { data: Snapshot; run: Run }) {
             <span className="block text-[15px] font-bold">Adicionar conta</span>
             <span className="block text-[13px] text-muted">
               {data.can_login
-                ? "A conta Microsoft que tem o Minecraft"
-                : "Este build ainda não tem o registro na Microsoft"}
+                ? "Conta Microsoft com Minecraft"
+                : "Login indisponível nesta compilação"}
             </span>
           </span>
         </button>

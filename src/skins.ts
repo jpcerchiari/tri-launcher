@@ -2,12 +2,25 @@ import { useEffect, useState } from "react";
 import { type Skin, readSkin } from "./api";
 
 const REFRESH_MS = 5 * 60_000;
-const none: Skin = { skin: null, cape: null, slim: false };
+const none: Skin = { skin: null, cape: null, slim: false, id: null };
 const recent = new Map<string, { skin: Skin; at: number }>();
+
+/** Mostra na hora uma skin recém-aplicada em toda a interface. */
+export function wore(uuid: string, change: Pick<Skin, "skin" | "slim" | "id">) {
+  const cape = recent.get(uuid)?.skin.cape ?? null;
+  recent.set(uuid, { skin: { cape, ...change }, at: Date.now() });
+  window.dispatchEvent(new Event("skin"));
+}
 
 /** Primeiro a skin guardada, depois a atual. `null` enquanto carrega. */
 export function useSkin(uuid: string | null) {
   const [loaded, setLoaded] = useState<{ uuid: string; skin: Skin } | null>(null);
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    const again = () => setTurn((value) => value + 1);
+    window.addEventListener("skin", again);
+    return () => window.removeEventListener("skin", again);
+  }, []);
   useEffect(() => {
     if (!uuid) return;
     let open = true;
@@ -37,6 +50,6 @@ export function useSkin(uuid: string | null) {
     return () => {
       open = false;
     };
-  }, [uuid]);
+  }, [uuid, turn]);
   return loaded?.uuid === uuid ? loaded.skin : null;
 }

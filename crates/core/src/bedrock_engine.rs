@@ -201,7 +201,7 @@ fn extract(image: &Path, app: &Path) -> Result<()> {
     let extracted = staging.join("squashfs-root");
     if !status.success() || !extracted.join("AppRun").is_file() {
         return Err(Error::BedrockSetup(
-            "Não foi possível extrair o motor do Bedrock.",
+            "Não foi possível extrair os componentes do Bedrock.",
         ));
     }
     fs::rename(&extracted, app).at(app)?;

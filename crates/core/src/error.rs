@@ -9,14 +9,14 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub enum Error {
     #[error("não foi possível acessar {path}: {source}")]
     Io { path: PathBuf, source: io::Error },
-    #[error("falha de rede: {0}")]
+    #[error("falha de conexão: {0}")]
     Http(#[from] reqwest::Error),
     #[error("resposta inesperada de {origin}: {source}")]
     Json {
         origin: String,
         source: serde_json::Error,
     },
-    #[error("o arquivo baixado de {url} veio corrompido")]
+    #[error("o arquivo baixado de {url} está corrompido")]
     Corrupted { url: String },
     #[error("caminho inseguro em um arquivo do jogo: {0}")]
     UnsafePath(String),
@@ -25,54 +25,62 @@ pub enum Error {
         path: PathBuf,
         source: zip::result::ZipError,
     },
-    #[error("a versão {0} não existe")]
+    #[error("a versão {0} não foi encontrada")]
     UnknownVersion(String),
     #[error("a versão {version} não informa {field}")]
     IncompleteVersion {
         version: String,
         field: &'static str,
     },
-    #[error("não há Java \"{0}\" disponível para este computador")]
+    #[error("o Java \"{0}\" não está disponível para este sistema")]
     NoRuntime(String),
-    #[error("esta versão do Minecraft precisa do programa xrandr; no Arch, instale xorg-xrandr")]
+    #[error("esta versão do Minecraft requer o xrandr (pacote xorg-xrandr no Arch Linux)")]
     MissingXrandr,
     #[error("a instalação do loader falhou em {step}: {details}")]
     LoaderInstall { step: String, details: String },
-    #[error("{0} não tem uma versão para este Minecraft e este loader")]
+    #[error("{0} não é compatível com a versão do Minecraft e o loader desta instância")]
     NoCompatibleVersion(String),
-    #[error("esta instância precisa de um loader (Fabric, NeoForge…) para usar mods")]
+    #[error("mods exigem uma instância com loader (Fabric, Quilt, NeoForge ou Forge)")]
     NeedsLoader,
-    #[error("o modpack pede {0} de um site não permitido")]
+    #[error("o modpack solicita {0} de uma origem não permitida")]
     ForbiddenSource(String),
     #[error("{0}")]
     BedrockSetup(&'static str),
     #[error("{0}")]
     Update(&'static str),
-    #[error("o arquivo não tem nenhum pacote ou mundo de Bedrock")]
+    #[error("o arquivo não contém pacotes ou mundos do Bedrock")]
     NotBedrockContent,
-    #[error("o conteúdo do arquivo é grande demais")]
+    #[error("o arquivo excede o tamanho permitido")]
     TooBig,
     #[error("não foi possível ler a imagem")]
     BadImage,
+    #[error("skin inválida: use um PNG de 64x64 ou 64x32 pixels")]
+    BadSkin,
+    #[error("jogador não encontrado: {0}")]
+    UnknownPlayer(String),
+    #[error("limite de alterações atingido; tente novamente em alguns minutos")]
+    TooManyRequests,
     #[error("o servidor não respondeu")]
     ServerOffline,
-    #[error("a instância não existe mais")]
+    #[error("a instância não foi encontrada")]
     UnknownInstance,
-    #[error("dê um nome à instância")]
+    #[error("informe um nome para a instância")]
     EmptyName,
     #[error("não foi possível mover para a lixeira: {0}")]
     Trash(String),
-    #[error("não foi possível usar o chaveiro do sistema: {0}")]
+    #[error(
+        "não foi possível acessar o chaveiro do sistema; verifique se o gnome-keyring ou o KWallet está em execução"
+    )]
     Keyring(#[from] keyring::Error),
-    #[error("o login ainda não está configurado neste build")]
+    #[error("login indisponível nesta compilação")]
     LoginUnavailable,
-    #[error("o código expirou; tente entrar de novo")]
+    #[error("o código expirou; inicie o login novamente")]
     LoginExpired,
     #[error("o login foi recusado: {0}")]
     LoginRefused(String),
-    #[error("a sessão expirou; entre de novo na conta")]
+    #[error("a sessão expirou; entre na conta novamente")]
     SessionExpired,
-    #[error("esta conta não tem o Minecraft Java")]
+    #[error("esta conta não possui o Minecraft: Java Edition")]
     NoGame,
 }
 

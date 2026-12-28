@@ -28,7 +28,7 @@ use tokio::{
     sync::oneshot,
 };
 
-use crate::{AppState, tray, window};
+use crate::{AppState, commands::text, tray, window};
 
 const LOG_LINES: usize = 1000;
 
@@ -53,7 +53,7 @@ pub struct Failure {
 impl<T: ToString> From<T> for Failure {
     fn from(message: T) -> Self {
         Self {
-            message: message.to_string(),
+            message: text(message),
             problems: Vec::new(),
         }
     }
@@ -459,7 +459,7 @@ pub fn install_bedrock(app: &AppHandle) {
                 let reason = log.iter().rev().find_map(|line| error_line(line));
                 return Ok(Some(
                     reason
-                        .unwrap_or("A instalação parou sem dizer o motivo.")
+                        .unwrap_or("A instalação foi interrompida por um erro desconhecido.")
                         .into(),
                 ));
             }
@@ -482,7 +482,7 @@ impl Drop for ProcessGroup {
     }
 }
 
-const GENERIC: &str = "O jogo fechou com erro. O motivo costuma estar no log.";
+const GENERIC: &str = "O jogo foi encerrado por um erro. Consulte o log para mais detalhes.";
 
 /// Acompanha o jogo até ele fechar. Devolve `None` se a pessoa mandou fechar.
 async fn watch(

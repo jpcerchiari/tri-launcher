@@ -25,5 +25,6 @@ pub mod settings;
 pub mod skins;
 pub mod update;
 pub mod version;
+pub mod wardrobe;
 
 pub use error::{Error, Result};

@@ -78,6 +78,7 @@ beforeEach(() => {
   document.documentElement.dataset.theme = "dark";
   vi.mocked(api.snapshot).mockResolvedValue(snapshot);
   vi.mocked(api.saveTheme).mockResolvedValue();
+  vi.mocked(api.listOutfits).mockResolvedValue([]);
   vi.mocked(api.listShots).mockResolvedValue([]);
   vi.mocked(api.listPlaces).mockResolvedValue([]);
   vi.mocked(api.pingServer).mockRejectedValue("fora");
@@ -98,7 +99,7 @@ const go = (name: string) => fireEvent.click(screen.getByRole("button", { name }
 
 test("troca e salva o tema, e avisa quando não consegue", async () => {
   render(<App />);
-  go("Ajustes");
+  go("Preferências");
   fireEvent.click(await screen.findByRole("radio", { name: "Claro" }));
   expect(document.documentElement.dataset.theme).toBe("light");
   expect(api.saveTheme).toHaveBeenCalledWith("light");
@@ -117,7 +118,7 @@ test("esconde minimizar e maximizar em compositores tiling", async () => {
 
 test("define a tecla de agachar na config universal", async () => {
   render(<App />);
-  go("Config universal");
+  go("Configuração universal");
   fireEvent.click(await screen.findByRole("button", { name: "Agachar: Shift esq." }));
   fireEvent.keyDown(window, { code: "KeyC" });
   expect(screen.getByRole("button", { name: "Agachar: C" })).toBeTruthy();
@@ -131,7 +132,7 @@ test("define a tecla de agachar na config universal", async () => {
 
 test("Esc cancela a escolha da tecla", async () => {
   render(<App />);
-  go("Config universal");
+  go("Configuração universal");
   fireEvent.click(await screen.findByRole("button", { name: "Agachar: Shift esq." }));
   fireEvent.keyDown(window, { code: "Escape" });
   expect(screen.getByRole("button", { name: "Agachar: Shift esq." })).toBeTruthy();
@@ -140,7 +141,7 @@ test("Esc cancela a escolha da tecla", async () => {
 
 test("não perde a config ao trocar de página antes de salvar", async () => {
   render(<App />);
-  go("Config universal");
+  go("Configuração universal");
   fireEvent.click(await screen.findByRole("tab", { name: "Vídeo" }));
   fireEvent.change(screen.getByLabelText("Campo de visão"), { target: { value: "90" } });
   go("Instâncias");
@@ -150,8 +151,8 @@ test("não perde a config ao trocar de página antes de salvar", async () => {
 test("só exclui a instância depois de confirmar", async () => {
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Ajustes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Configurações" }));
   go("Excluir");
   expect(api.deleteInstance).not.toHaveBeenCalled();
   const buttons = screen.getAllByRole("button", { name: "Excluir" });
@@ -176,7 +177,7 @@ test("o boneco da página inicial abre a troca de conta", async () => {
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, accounts: { accounts, active: "a1" } });
   vi.mocked(api.setActiveAccount).mockResolvedValue();
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Skin de Ana" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ana" }));
   fireEvent.click(screen.getByRole("radio", { name: "Bia" }));
   expect(api.setActiveAccount).toHaveBeenCalledWith("b2");
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -186,7 +187,7 @@ test("sem conta, o boneco leva ao login", async () => {
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, can_login: true });
   vi.mocked(api.login).mockResolvedValue({ code: "ABCD", url: "https://microsoft.com/link" });
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Entrar com sua conta" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Entrar com uma conta Microsoft" }));
   expect(await screen.findByText("ABCD")).toBeTruthy();
 });
 
@@ -200,7 +201,7 @@ test("não deixa jogar sem conta", async () => {
 test("instala um mod na instância escolhida", async () => {
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
   fireEvent.click(await screen.findByRole("button", { name: "Adicionar" }));
   await vi.waitFor(() => expect(api.search).toHaveBeenCalledWith("", "mod", "mundo", null, 0));
   fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
@@ -234,7 +235,7 @@ test("mostra o nome que o Modrinth dá aos mods de um modpack", async () => {
     abc: { title: "Sodium", description: "", icon_url: null },
   });
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
   expect(await screen.findByRole("button", { name: "Remover Sodium" })).toBeTruthy();
 });
 
@@ -251,7 +252,7 @@ test("navega pelo teclado e só toca sons quando ligados", async () => {
   vi.mocked(api.playBedrock).mockRejectedValue("falhou");
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
   const { unmount } = render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
   await screen.findByRole("button", { name: "Adicionar" });
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(await screen.findByRole("button", { name: /^Mundo/ })).toBeTruthy();
@@ -290,7 +291,7 @@ test("importa pacotes de Bedrock", async () => {
   render(<App />);
   await screen.findByText("Nenhuma instância");
   go("Bedrock");
-  fireEvent.click(await screen.findByRole("button", { name: "Importar arquivos…" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Importar arquivos" }));
   expect(await screen.findByText("Pacote X")).toBeTruthy();
 });
 
@@ -316,9 +317,9 @@ test("procura atualização pelos ajustes", async () => {
   vi.mocked(api.checkUpdate).mockResolvedValue();
   render(<App />);
   await screen.findByText("Nenhuma instância");
-  go("Ajustes");
-  fireEvent.click(await screen.findByRole("button", { name: "Procurar atualização" }));
-  expect(await screen.findByText("Você já está na versão mais nova")).toBeTruthy();
+  go("Preferências");
+  fireEvent.click(await screen.findByRole("button", { name: "Verificar atualizações" }));
+  expect(await screen.findByText("Nenhuma atualização disponível")).toBeTruthy();
 });
 
 test("corrige pela inicial o que derrubou o jogo", async () => {
@@ -331,7 +332,7 @@ test("corrige pela inicial o que derrubou o jogo", async () => {
     problems: { mundo: [{ text: "Falta o Fabric API.", fixes: [fix] }] },
   });
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Corrigir" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ver soluções" }));
   fireEvent.click(screen.getByRole("button", { name: "Instalar Fabric API" }));
   expect(api.fixProblem).toHaveBeenCalledWith("mundo", fix);
 });
@@ -351,7 +352,7 @@ test("mostra servidores com jogadores e entra direto pela instância certa", asy
   render(<App />);
   const card = await screen.findByRole("button", { name: /Exemplo/ });
   await vi.waitFor(() => expect(card.textContent).toContain("1.234 online"));
-  expect(screen.getByText(/2 h de jogo/)).toBeTruthy();
+  expect(screen.getByText(/2 h de/)).toBeTruthy();
   fireEvent.click(card);
   expect(api.play).toHaveBeenCalledWith("mundo", join);
 });
@@ -367,11 +368,11 @@ test("importa e compartilha uma instância", async () => {
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   cleanup();
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Mods e ajustes" }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Ajustes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Configurações" }));
   fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
   fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(screen.getByRole("button", { name: "Salvar arquivo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Exportar" }));
   expect(await screen.findByText(/Um item não está/)).toBeTruthy();
   expect(api.shareInstance).toHaveBeenCalledWith("mundo", false);
 });
@@ -382,12 +383,33 @@ test("mostra os prints e usa um como fundo", async () => {
   vi.mocked(api.listShots).mockResolvedValue(shots);
   vi.mocked(api.setBackground).mockResolvedValue();
   render(<App />);
-  go("Prints");
-  fireEvent.click((await screen.findAllByRole("button", { name: /Print de Mundo/ }))[0]!);
+  go("Capturas de tela");
+  fireEvent.click((await screen.findAllByRole("button", { name: /Captura de Mundo/ }))[0]!);
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "ArrowRight" });
-  go("Usar como fundo");
+  go("Definir como fundo");
   expect(api.setBackground).toHaveBeenCalledWith("mundo", "b.png");
-  expect(await screen.findByRole("button", { name: "É o fundo da instância" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Fundo definido" })).toBeTruthy();
+});
+
+test("aplica uma skin guardada na conta", async () => {
+  const account = { uuid: "u1", username: "Fulano" };
+  const outfit = { id: "s1", name: "Terno", slim: true, image: "data:image/png;base64,AA" };
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    accounts: { accounts: [account], active: "u1" },
+  });
+  vi.mocked(api.readSkin).mockResolvedValue({ skin: null, cape: null, slim: false, id: null });
+  vi.mocked(api.listOutfits).mockResolvedValue([outfit]);
+  vi.mocked(api.wearOutfit).mockRejectedValueOnce("sem internet").mockResolvedValue();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Skins" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Terno" }));
+  go("Aplicar skin");
+  expect((await screen.findByRole("alert")).textContent).toContain("sem internet");
+  go("Aplicar skin");
+  await vi.waitFor(() => expect(screen.getAllByRole("button", { name: "Em uso" })[0]).toBeTruthy());
+  expect(await screen.findByText(/^Skin aplicada/)).toBeTruthy();
+  expect(api.wearOutfit).toHaveBeenCalledWith("s1");
 });
 
 test("traduz teclas e botões para os nomes do jogo", () => {

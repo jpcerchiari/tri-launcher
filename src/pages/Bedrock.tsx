@@ -28,15 +28,15 @@ const kinds: Record<Imported["kind"], string> = {
 };
 
 const files = [
-  { extension: ".mcpack", text: "Texturas, comportamento ou skins" },
-  { extension: ".mcaddon", text: "Vários pacotes juntos" },
+  { extension: ".mcpack", text: "Recursos, comportamento ou skins" },
+  { extension: ".mcaddon", text: "Conjunto de pacotes" },
   { extension: ".mcworld", text: "Mundos" },
 ];
 
 const engines: { value: Bedrock["engine"]; label: string; hint: string }[] = [
-  { value: "managed", label: "Pelo launcher", hint: "Baixa e abre tudo sozinho" },
-  { value: "umu", label: "umu com Proton", hint: "Para um jogo que já está no computador" },
-  { value: "command", label: "Outro launcher", hint: "Roda um comando seu" },
+  { value: "managed", label: "Integrado", hint: "Instalação e atualização pelo launcher" },
+  { value: "umu", label: "umu com Proton", hint: "Usa uma instalação existente" },
+  { value: "command", label: "Comando personalizado", hint: "Usa outro launcher" },
 ];
 
 const size = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
@@ -75,15 +75,15 @@ export function BedrockPage({
         title="Bedrock"
         detail={
           status === "running"
-            ? "Jogo aberto"
+            ? "Em execução"
             : status === "installing"
-              ? `${progress?.stage === "engine" ? "Baixando o motor" : "Instalando o Bedrock"}${progress ? `, ${size.format(progress.bytes / 1e9)} GB` : ""}`
+              ? `${progress?.stage === "engine" ? "Baixando componentes" : "Instalando o Bedrock"}${progress ? `, ${size.format(progress.bytes / 1e9)} GB` : ""}`
               : (data.bedrock_missing ??
                 (bedrock.engine === "umu"
-                  ? "A versão do Windows, aberta com o Proton."
+                  ? "Edição para Windows, executada com Proton."
                   : managed
-                    ? "A versão do Windows, aberta com o BedrockOnLinux."
-                    : "Aberto pelo comando escolhido abaixo."))
+                    ? "Edição para Windows, executada com BedrockOnLinux."
+                    : "Executado por um comando personalizado."))
         }
       >
         {status ? (
@@ -118,7 +118,7 @@ export function BedrockPage({
             role="status"
             className="mb-6 truncate rounded-lg border border-line bg-card px-4 py-3 text-[13px]"
           >
-            {line || "Entre com a conta que comprou o jogo quando a página da Microsoft abrir."}
+            {line || "Na página da Microsoft, entre com a conta que possui o jogo."}
           </p>
         )}
         {error && (
@@ -145,7 +145,7 @@ export function BedrockPage({
               disabled={!!status || (managed ? data.bedrock_missing !== null : !bedrock.prefix)}
               onClick={async () => setImported((await run(importBedrock())) ?? [])}
             >
-              Importar arquivos…
+              Importar arquivos
             </Button>
           </div>
           {imported.map(({ name, kind }, index) => (
@@ -155,8 +155,12 @@ export function BedrockPage({
           ))}
         </section>
 
-        <h2 className="mb-3 text-[17px]">Como abrir</h2>
-        <div role="radiogroup" aria-label="Como abrir" className="mb-4 grid gap-4 sm:grid-cols-3">
+        <h2 className="mb-3 text-[17px]">Método de execução</h2>
+        <div
+          role="radiogroup"
+          aria-label="Método de execução"
+          className="mb-4 grid gap-4 sm:grid-cols-3"
+        >
           {engines.map(({ value, label, hint }) => (
             <Choice
               key={value}
@@ -182,7 +186,7 @@ export function BedrockPage({
                 label="Proton"
                 value={bedrock.proton}
                 options={[
-                  { value: "", label: "Escolha do umu" },
+                  { value: "", label: "Padrão do umu" },
                   ...data.protons.map((path) => ({
                     value: path,
                     label: path.slice(path.lastIndexOf("/") + 1),
@@ -192,7 +196,7 @@ export function BedrockPage({
               />
             </>
           ) : managed ? (
-            <Row label="Versão do jogo" hint="Baixa a mais nova da Microsoft">
+            <Row label="Versão do jogo" hint="Obtém a versão mais recente">
               <Button
                 disabled={!!status || data.bedrock_missing !== null}
                 onClick={() => void run(installBedrock())}
@@ -215,7 +219,7 @@ export function BedrockPage({
           {!managed && (
             <PathRow
               label="Prefixo"
-              hint="Pasta do Wine, onde ficam mundos e pacotes"
+              hint="Pasta do Wine com os dados do jogo"
               value={bedrock.prefix}
               onPick={() => run(pickBedrock(true))}
               onChange={(prefix) => void change({ prefix })}
@@ -237,13 +241,13 @@ function PathRow(props: {
   return (
     <Row label={props.label} hint={props.value || props.hint}>
       <Button
-        aria-label={`Escolher ${props.label.toLowerCase()}`}
+        aria-label={`Selecionar ${props.label.toLowerCase()}`}
         onClick={async () => {
           const path = await props.onPick();
           if (path) props.onChange(path);
         }}
       >
-        Escolher…
+        Selecionar
       </Button>
     </Row>
   );

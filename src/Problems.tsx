@@ -12,9 +12,9 @@ function fixLabel(fix: Fix) {
     case "remove":
       return `Remover ${fix.title}`;
     case "memory":
-      return `Aumentar para ${memory.format(fix.mb / 1024)} GB`;
+      return `Aumentar a memória para ${memory.format(fix.mb / 1024)} GB`;
     case "resetargs":
-      return "Limpar argumentos do Java";
+      return "Restaurar argumentos do Java";
   }
 }
 
@@ -53,7 +53,7 @@ export function Problems(props: { data: Snapshot; id: string; run: Run; onLog?: 
           onClick={props.onLog}
           className="mt-3 rounded text-[13px] text-muted underline underline-offset-2 hover:text-text"
         >
-          Ver o log completo
+          Ver log
         </button>
       )}
     </>
@@ -77,15 +77,16 @@ export function CrashNotice(props: {
     <div className="mt-3 flex max-w-xl flex-wrap items-center gap-3">
       <p role="alert" className="text-[14px] font-medium text-[#ff9aa0]">
         {error}
-        {count > 1 && ` E mais ${count - 1} ${count === 2 ? "problema" : "problemas"}.`}
+        {count > 1 &&
+          ` Mais ${count - 1} ${count === 2 ? "problema encontrado" : "problemas encontrados"}.`}
       </p>
       {count > 0 && (
         <Button variant="glass" onClick={() => setOpen(true)}>
-          Corrigir
+          Ver soluções
         </Button>
       )}
       {open && count > 0 && (
-        <Dialog title="O jogo não abriu" onClose={() => setOpen(false)}>
+        <Dialog title="Falha ao iniciar o jogo" onClose={() => setOpen(false)}>
           <Problems data={data} id={id} run={props.run} onLog={() => props.onOpen(id)} />
           <div className="mt-5 flex justify-end">
             <Button onClick={() => setOpen(false)}>Fechar</Button>
