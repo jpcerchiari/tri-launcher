@@ -3,6 +3,22 @@
 Launcher de Minecraft Java e Bedrock para Linux, feito com Tauri 2, Rust e React.
 Em construção: veja [docs/plano.md](docs/plano.md).
 
+## In English
+
+Tri Launcher is a personal, non-commercial, open source Minecraft launcher for Linux, built with
+Tauri 2, Rust and React. It is in development. It manages separate Java Edition instances and
+installs mods and modpacks from Modrinth.
+
+- **Sign-in:** players use the Microsoft account that owns the game, through the OAuth device code
+  flow. The app never sees the password, and tokens are stored only in the system keyring.
+- **Ownership:** release builds only start Java Edition with an account that has the game.
+- **Game files:** downloaded from Mojang's official servers, never redistributed.
+- **Privacy:** there is no backend server and no data collection.
+- **Bedrock Edition:** installed and opened by a separate project,
+  [BedrockOnLinux](https://github.com/Wyze3306/BedrockOnLinux).
+
+Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+
 ## Desenvolvimento
 
 No Arch/Omarchy:
@@ -33,3 +49,7 @@ Saem só pelo GitHub Actions. Uma tag `vX.Y.Z`, igual à versão do `Cargo.toml`
 ## Créditos
 
 O Bedrock é instalado e aberto pelo [BedrockOnLinux](https://github.com/Wyze3306/BedrockOnLinux) (MIT), baixado do repositório dele quando você instala o jogo. É preciso ter comprado o Minecraft. Este projeto não é oficial nem associado à Mojang ou à Microsoft.
+
+## Licença
+
+[MIT](LICENSE).
