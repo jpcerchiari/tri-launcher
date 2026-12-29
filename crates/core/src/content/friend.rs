@@ -194,6 +194,7 @@ impl Content {
                 version_number: String::new(),
                 dependency: false,
                 from_pack: false,
+                disabled: false,
             });
         }
         self.downloader.all(&jobs, Check::Size, report).await?;

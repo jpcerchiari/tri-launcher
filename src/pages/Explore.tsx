@@ -148,7 +148,7 @@ export function Explore(props: {
   const [total, setTotal] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const [installing, setInstalling] = useState<string | null>(null);
-  const [installed, setInstalled] = useState<ReadonlySet<string>>(new Set());
+  const [installed, setInstalled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const request = useRef(0);
 
   const choices = data.instances.filter(({ loader }) => kind !== "mod" || loader);
@@ -179,7 +179,7 @@ export function Explore(props: {
   }, [query, kind, target, category, needsInstance]);
 
   const loadInstalled = () => {
-    setInstalled(new Set());
+    setInstalled(new Map());
     if (!target) return;
     installedProjects(target).then(setInstalled, () => {});
   };
@@ -202,8 +202,10 @@ export function Explore(props: {
   };
 
   const status = (hit: Hit) => {
-    if (installing !== hit.project_id)
-      return installed.has(hit.project_id) ? "Instalado" : "Instalar";
+    if (installing !== hit.project_id) {
+      const queued = installed.get(hit.project_id);
+      return queued === undefined ? "Instalar" : queued ? "Na fila" : "Instalado";
+    }
     const progress = props.progress[target ?? hit.project_id];
     return progress && progress.done < progress.total
       ? `${progress.done} de ${progress.total}`

@@ -59,7 +59,17 @@ O que acontece com o jogo aberto:
 | Texturas | Na hora, depois de ativar em Opções, Pacotes de recursos |
 | Mods | Em "Reiniciar e aplicar", que salva, reabre o jogo e volta ao mesmo mundo ou servidor |
 
-Os mods que vieram em um modpack não podem ser removidos, só os que você adicionou.
+Os mods que vieram em um modpack não podem ser removidos nem desativados, só os que você adicionou.
+
+Desativar um mod o tira do jogo sem apagá-lo, o que ajuda a descobrir qual deles causa um problema. Com
+o jogo aberto, vale depois de reiniciar; com ele fechado, na próxima abertura. Se o Minecraft não abrir
+sem o mod, o launcher o ativa de novo.
+
+### Avisos
+
+Um cartão no canto da tela avisa quando um amigo abre um mundo, entra no seu ou envia um pedido, e quando
+um download termina. Ele some sozinho e não recebe cliques nem teclas. Para desligar, use Preferências,
+Avisos sobre o jogo.
 
 ## Desenvolvimento
 

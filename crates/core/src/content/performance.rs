@@ -220,7 +220,7 @@ impl Content {
                 jobs.push(self.job(&choice.version)?);
                 let mut added = item(choice.kind, choice.title, &choice.version)?;
                 added.dependency = choice.dependency;
-                new.items.push(added);
+                super::put(&mut new.items, added);
             }
         }
         self.downloader

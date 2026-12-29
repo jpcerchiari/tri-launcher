@@ -49,6 +49,21 @@ export const bedrockIcon = icon(
     <path d="M2 6h5v4H2M7 6h7M10 10v4" />
   </>,
 );
+/** O traço fica mais grosso para o botão ser lido mesmo apagado. */
+export const powerIcon = (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.6"
+    strokeLinecap="round"
+    aria-hidden="true"
+    className="size-4.5"
+  >
+    <path d="M12 3v8.5M6.6 6.6a7.6 7.6 0 1 0 10.8 0" />
+  </svg>
+);
+
 export const lockIcon = icon(
   <>
     <rect x="3" y="7" width="10" height="7" rx="1.4" />

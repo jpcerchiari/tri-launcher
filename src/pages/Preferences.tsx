@@ -6,6 +6,7 @@ import {
   openRelease,
   restart,
   saveDiscord,
+  saveNotices,
   saveSounds,
 } from "../api";
 import { Hero } from "../Hero";
@@ -40,8 +41,8 @@ function OverlayShortcut({ command }: { command: string }) {
       <h2 className="mb-3 text-[17px]">Painel sobre o jogo</h2>
       <div className="rounded-xl border border-line bg-card p-4">
         <p className="mb-3 text-[13px] text-muted">
-          Exibe os amigos sem sair do jogo. No Hyprland, adicione a linha do formato que você usa ao
-          arquivo de atalhos.
+          Exibe os mods e os amigos sem sair do jogo. No Hyprland, adicione a linha do formato que
+          você usa ao arquivo de atalhos.
         </p>
         <ul className="grid gap-2">
           {Object.entries(lines).map(([format, line]) => (
@@ -227,6 +228,14 @@ export function Preferences(props: {
                   void props.run(saveSounds(on));
                 }}
               />
+              {props.data.overlay && (
+                <Switch
+                  label="Avisos sobre o jogo"
+                  hint="Amigos e downloads, no canto da tela"
+                  checked={props.data.notices}
+                  onChange={(on) => void props.run(saveNotices(on))}
+                />
+              )}
               {props.data.discord !== null && (
                 <Switch
                   label="Atividade no Discord"

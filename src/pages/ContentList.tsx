@@ -11,9 +11,10 @@ import {
   contentUpdates,
   readContent,
   removeContent,
+  setEnabled,
   undoContent,
 } from "../api";
-import { lockIcon } from "../icons";
+import { lockIcon, powerIcon } from "../icons";
 import { Button, inputClass } from "../ui";
 import { Updates } from "../Updates";
 import type { Run } from "../useLauncher";
@@ -30,6 +31,32 @@ export function Locked() {
       {lockIcon}
       Modpack
     </span>
+  );
+}
+
+/** Ativa ou desativa um mod; aceso quando o jogo o carrega. */
+export function Power(props: {
+  title: string;
+  on: boolean;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const label = `${props.on ? "Desativar" : "Ativar"} ${props.title}`;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={props.on ? "Desativar" : "Ativar"}
+      disabled={props.disabled}
+      onClick={() => props.onChange(!props.on)}
+      className={`grid size-9 shrink-0 place-items-center rounded-lg border transition-colors disabled:opacity-45 ${
+        props.on
+          ? "border-accent/50 bg-accent/15 text-accent hover:bg-accent/30"
+          : "border-line text-muted hover:bg-hover hover:text-text"
+      }`}
+    >
+      {powerIcon}
+    </button>
   );
 }
 
@@ -188,7 +215,7 @@ export function ContentList(props: {
                     alt=""
                     loading="lazy"
                     decoding="async"
-                    className="size-12 shrink-0 rounded-lg bg-hover object-cover"
+                    className={`size-12 shrink-0 rounded-lg bg-hover object-cover ${item.disabled ? "opacity-45 grayscale" : ""}`}
                   />
                 ) : (
                   <span
@@ -199,13 +226,33 @@ export function ContentList(props: {
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-bold">{title}</p>
+                  <p
+                    className={`truncate text-[14px] font-bold ${item.disabled ? "text-muted" : ""}`}
+                  >
+                    {title}
+                  </p>
                   <p className="truncate text-xs text-muted">
-                    {[kinds[item.kind], item.version_number, item.dependency && "dependência"]
+                    {[
+                      item.disabled ? "Desativado" : kinds[item.kind],
+                      item.version_number,
+                      item.dependency && "dependência",
+                    ]
                       .filter(Boolean)
                       .join(", ")}
                   </p>
                 </div>
+                {item.kind === "mod" && !item.from_pack && (
+                  <Power
+                    title={title}
+                    on={!item.disabled}
+                    disabled={props.busy}
+                    onChange={async (on) => {
+                      setMessage(null);
+                      await run(setEnabled(id, item.path, on));
+                      load();
+                    }}
+                  />
+                )}
                 {item.from_pack ? (
                   <Locked />
                 ) : (

@@ -190,6 +190,8 @@ pub enum Event {
     Accepted(String),
     /// Um amigo abriu um mundo.
     Opened(String),
+    /// Um amigo está entrando no mundo aberto aqui.
+    Joined(String),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -585,8 +587,13 @@ impl Friends {
     }
 
     async fn greet(&self, id: &str) {
+        let asked = Instant::now();
         if self.hello(id).await.is_err() {
-            self.0.seen.lock().unwrap().remove(id);
+            let mut seen = self.0.seen.lock().unwrap();
+            // Ele pode ter falado conosco enquanto a pergunta se perdia.
+            if seen.get(id).is_some_and(|seen| seen.at < asked) {
+                seen.remove(id);
+            }
         }
     }
 
@@ -717,6 +724,8 @@ impl Friends {
                 match world {
                     Some(world) => {
                         write(&mut send, &Answer::Ready).await?;
+                        let name = self.saved().find(&id).map(|one| one.card.name.clone());
+                        self.tell(Event::Joined(name.unwrap_or_default()));
                         pipe(world, send, recv).await;
                         return Some(());
                     }
@@ -979,7 +988,7 @@ mod tests {
     async fn friends_enter_the_world_and_receive_mods() {
         let lookup = MemoryLookup::new();
         let mut ana = Person::new("Ana", &lookup).await;
-        let leo = Person::new("Leo", &lookup).await;
+        let mut leo = Person::new("Leo", &lookup).await;
         let stranger = Person::new("Zé", &lookup).await;
         let leo_id = parse_code(&leo.code()).unwrap().to_string();
         ana.friends.add(&leo.code()).await.unwrap();
@@ -988,6 +997,7 @@ mod tests {
         ana.events();
         assert!(ana.friends.join(&leo_id).await.is_err());
 
+        leo.events();
         // Um "jogo" que devolve o que recebe.
         let game = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let port = game.local_addr().unwrap().port();
@@ -1043,6 +1053,7 @@ mod tests {
             received.unwrap();
             assert_eq!(back, bytes);
         }
+        assert_eq!(leo.events(), vec![Event::Joined("Ana".into()); 2]);
 
         // Quem não é amigo não entra nem vê os mods.
         assert!(matches!(

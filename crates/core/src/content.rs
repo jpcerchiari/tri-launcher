@@ -56,6 +56,9 @@ pub struct Item {
     pub dependency: bool,
     #[serde(default)]
     pub from_pack: bool,
+    /// Fica no armazenamento, mas fora da pasta do jogo.
+    #[serde(default)]
+    pub disabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,7 +217,7 @@ impl Content {
                 .find(|one| Some(&one.path) == replaces.as_ref())
             {
                 Some(entry) => *entry = item,
-                None => new.items.push(item),
+                None => put(&mut new.items, item),
             }
         }
         self.commit(instance, old, new, Change::default()).await
@@ -237,10 +240,10 @@ impl Content {
         let mut jobs = Vec::new();
         let mut picked = Vec::new();
         for choice in selected {
-            let previous = state
-                .items
-                .iter()
-                .find(|i| projects.get(&i.sha1) == Some(&choice.version.project_id));
+            let previous = state.items.iter().find(|i| {
+                let project = Some(&choice.version.project_id);
+                projects.get(&i.sha1) == project || i.disabled && i.project.as_ref() == project
+            });
             // Trocar a versão tiraria o item do modpack.
             if previous.is_some_and(|item| item.from_pack) {
                 return Err(Error::PackItem);
@@ -286,11 +289,31 @@ impl Content {
         trash::delete(file).map_err(|e| Error::Trash(e.to_string()))
     }
 
-    /// Projeto de cada arquivo, pelo SHA-1. Os do modpack não guardam o seu.
+    /// Desativa um mod sem removê-lo, ou o ativa de novo. Se o jogo não abrir
+    /// depois, a mudança é desfeita.
+    pub async fn set_enabled(&self, id: &str, path: &str, enabled: bool) -> Result<()> {
+        let old = self.state(id)?;
+        let mut new = old.clone();
+        for item in new.items.iter_mut().filter(|item| item.path == path) {
+            item.can_switch()?;
+            item.disabled = !enabled;
+        }
+        if new == old {
+            return Ok(());
+        }
+        let change = Change {
+            trial: true,
+            ..Change::default()
+        };
+        self.commit(self.instances.get(id)?, old, new, change).await
+    }
+
+    /// Projeto de cada arquivo em uso, pelo SHA-1. Os do modpack não guardam o
+    /// seu.
     async fn projects(&self, state: &State) -> Result<HashMap<String, String>> {
         let mut known = HashMap::new();
         let mut unknown = Vec::new();
-        for item in &state.items {
+        for item in state.items.iter().filter(|item| !item.disabled) {
             match &item.project {
                 Some(project) => {
                     known.insert(item.sha1.clone(), project.clone());
@@ -420,9 +443,10 @@ impl Content {
             };
             if entry.version.as_ref() != Some(&best.id) {
                 jobs.push(self.job(&best)?);
-                let dependency = entry.dependency;
+                let (dependency, disabled) = (entry.dependency, entry.disabled);
                 *entry = item(entry.kind, entry.title.clone(), &best)?;
                 entry.dependency = dependency;
+                entry.disabled = disabled;
                 needed.extend(best.requires());
             }
         }
@@ -436,7 +460,7 @@ impl Content {
                 jobs.push(self.job(&choice.version)?);
                 let mut added = item(choice.kind, choice.title, &choice.version)?;
                 added.dependency = true;
-                new.items.push(added);
+                put(&mut new.items, added);
             }
         }
         if new == old {
@@ -583,6 +607,7 @@ impl Content {
                 version_number: String::new(),
                 dependency: false,
                 from_pack: true,
+                disabled: false,
             });
         }
         self.downloader.all(&jobs, Check::Size, report).await?;
@@ -650,11 +675,13 @@ impl Content {
         let managed: HashMap<&str, &str> = old
             .items
             .iter()
+            .filter(|item| !item.disabled)
             .map(|item| (item.path.as_str(), item.sha1.as_str()))
             .collect();
         let wanted: HashMap<&str, &str> = new
             .items
             .iter()
+            .filter(|item| !item.disabled)
             .map(|item| (item.path.as_str(), item.sha1.as_str()))
             .collect();
         let links: Vec<_> = wanted
@@ -736,12 +763,12 @@ impl Content {
         let snapshot = read_snapshot(&entry)?;
         let game_dir = self.instances.game_dir(id)?;
         let current = self.state(id)?;
-        for item in &current.items {
+        for item in current.items.iter().filter(|item| !item.disabled) {
             if !snapshot
                 .state
                 .items
                 .iter()
-                .any(|i| i.path == item.path && i.sha1 == item.sha1)
+                .any(|i| i.path == item.path && i.sha1 == item.sha1 && !i.disabled)
             {
                 remove_file(&safe_join(&game_dir, &item.path)?)?;
             }
@@ -755,7 +782,7 @@ impl Content {
             files::write(&target, &fs::read(&backup).at(&backup)?)?;
         }
         for item in &snapshot.state.items {
-            if !safe_join(&game_dir, &item.path)?.exists() {
+            if !item.disabled && !safe_join(&game_dir, &item.path)?.exists() {
                 self.link(&game_dir, &item.path, &item.sha1)?;
             }
         }
@@ -792,6 +819,22 @@ fn target(instance: &Instance) -> Target {
     }
 }
 
+impl Item {
+    /// Só mods são desativados, e os de um modpack não mudam.
+    fn can_switch(&self) -> Result<()> {
+        if self.from_pack || self.kind != ProjectType::Mod {
+            return Err(Error::PackItem);
+        }
+        Ok(())
+    }
+}
+
+/// Acrescenta um item no lugar do mesmo projeto, se ele estava desativado.
+fn put(items: &mut Vec<Item>, item: Item) {
+    items.retain(|one| !one.disabled || one.project.is_none() || one.project != item.project);
+    items.push(item);
+}
+
 fn item(kind: ProjectType, title: String, version: &ProjectVersion) -> Result<Item> {
     let file = version.file()?;
     // O nome vem da rede e não pode apontar para outra pasta.
@@ -810,6 +853,7 @@ fn item(kind: ProjectType, title: String, version: &ProjectVersion) -> Result<It
         version_number: version.version_number.clone(),
         dependency: false,
         from_pack: false,
+        disabled: false,
     })
 }
 
@@ -932,6 +976,7 @@ mod tests {
                 version_number: String::new(),
                 dependency: false,
                 from_pack: true,
+                disabled: false,
             }
         }
 
@@ -1112,5 +1157,43 @@ mod tests {
         assert!(s.content.on_trial(&s.id).unwrap().is_some());
         s.content.undo(&s.id).unwrap();
         assert_eq!(s.read("mods/meu.jar").as_deref(), Some("meu"));
+    }
+
+    #[tokio::test]
+    async fn disabled_mods_leave_the_folder_and_come_back() {
+        let s = setup();
+        let mut mine = s.item("mods/meu.jar", "meu", 'b');
+        mine.from_pack = false;
+        s.commit(
+            vec![s.item("mods/pack.jar", "p", 'a'), mine],
+            "1.21.1",
+            None,
+        );
+        let (id, path) = (s.id.as_str(), "mods/meu.jar");
+        let pack = s.content.set_enabled(id, "mods/pack.jar", false).await;
+        assert!(matches!(pack, Err(Error::PackItem)));
+
+        s.content.set_enabled(id, path, false).await.unwrap();
+        assert_eq!(s.read(path), None);
+        assert_eq!(s.content.state(id).unwrap().items.len(), 2);
+        // Se o jogo não abrir sem ele, volta sozinho.
+        assert!(s.content.on_trial(id).unwrap().is_some());
+        s.content.undo(id).unwrap();
+        assert_eq!(s.read(path).as_deref(), Some("meu"));
+
+        // Com o jogo aberto, espera ele fechar; voltar atrás cancela.
+        let waiting = || s.content.pending(id).unwrap().switch.len();
+        s.content.switch_running(id, path, false).unwrap();
+        assert_eq!((waiting(), s.read(path).as_deref()), (1, Some("meu")));
+        s.content.switch_running(id, path, true).unwrap();
+        assert_eq!(waiting(), 0);
+        s.content.switch_running(id, path, false).unwrap();
+        assert!(s.content.apply_pending(id).await.unwrap());
+        assert_eq!(s.read(path), None);
+
+        s.content.set_enabled(id, path, true).await.unwrap();
+        assert_eq!(s.read(path).as_deref(), Some("meu"));
+        s.content.undo(id).unwrap();
+        assert_eq!(s.read(path), None);
     }
 }

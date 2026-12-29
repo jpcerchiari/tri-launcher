@@ -3,7 +3,7 @@
 //! Texturas e shaders entram na pasta na hora. Mods são baixados e esperam o
 //! jogo fechar, porque ele só os lê ao abrir.
 
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +23,8 @@ pub struct Pending {
     pub add: Vec<Queued>,
     /// Caminhos dos itens que vão sair.
     pub remove: Vec<String>,
+    /// Caminhos dos mods que vão ser ativados ou desativados.
+    pub switch: BTreeMap<String, bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,7 +38,7 @@ pub struct Queued {
 
 impl Pending {
     pub fn is_empty(&self) -> bool {
-        self.add.is_empty() && self.remove.is_empty()
+        self.add.is_empty() && self.remove.is_empty() && self.switch.is_empty()
     }
 
     /// Conteúdo que a instância terá depois que o jogo fechar.
@@ -44,6 +46,13 @@ impl Pending {
         let mut new = state.clone();
         new.items
             .retain(|item| item.from_pack || !self.remove.contains(&item.path));
+        for item in &mut new.items {
+            if let Some(enabled) = self.switch.get(&item.path)
+                && item.can_switch().is_ok()
+            {
+                item.disabled = !enabled;
+            }
+        }
         for queued in &self.add {
             new.items.retain(|item| {
                 item.path != queued.item.path && Some(&item.path) != queued.replaces.as_ref()
@@ -105,7 +114,7 @@ impl Content {
         if !packs.is_empty() {
             let new = Pending {
                 add: packs,
-                remove: Vec::new(),
+                ..Pending::default()
             }
             .apply_to(&old);
             self.commit(instance, old, new, Change::default()).await?;
@@ -117,6 +126,9 @@ impl Content {
                         && Some(&one.item.path) != queued.replaces.as_ref()
                 });
                 pending.remove.retain(|path| *path != queued.item.path);
+                pending.switch.retain(|path, _| {
+                    *path != queued.item.path && Some(path) != queued.replaces.as_ref()
+                });
                 pending.add.push(queued);
             }
             self.save_pending(id, &pending)?;
@@ -154,7 +166,24 @@ impl Content {
         if item.kind != ProjectType::Mod {
             return self.remove(id, path).await;
         }
+        pending.switch.remove(path);
         pending.remove.push(path.to_owned());
+        self.save_pending(id, &pending)
+    }
+
+    /// Ativa ou desativa um mod quando o jogo fechar.
+    pub fn switch_running(&self, id: &str, path: &str, enabled: bool) -> Result<()> {
+        let state = self.state(id)?;
+        let Some(item) = state.items.iter().find(|item| item.path == path) else {
+            return Ok(());
+        };
+        item.can_switch()?;
+        let mut pending = self.pending(id)?;
+        if item.disabled == enabled {
+            pending.switch.insert(path.to_owned(), enabled);
+        } else {
+            pending.switch.remove(path);
+        }
         self.save_pending(id, &pending)
     }
 
@@ -335,6 +364,7 @@ mod tests {
             version_number: String::new(),
             dependency: false,
             from_pack,
+            disabled: false,
         }
     }
 
@@ -354,13 +384,11 @@ mod tests {
                 replaces: Some("mods/meu-1.jar".into()),
             }],
             remove: vec!["mods/do-pack.jar".into(), "mods/outro.jar".into()],
+            switch: [("mods/do-pack.jar".into(), false)].into(),
         };
-        let paths: Vec<_> = pending
-            .apply_to(&state)
-            .items
-            .into_iter()
-            .map(|item| item.path)
-            .collect();
+        let new = pending.apply_to(&state);
+        assert!(new.items.iter().all(|item| !item.disabled));
+        let paths: Vec<_> = new.items.into_iter().map(|item| item.path).collect();
         assert_eq!(paths, ["mods/do-pack.jar", "mods/meu-2.jar"]);
     }
 

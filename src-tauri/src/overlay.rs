@@ -23,6 +23,9 @@ use crate::window;
 pub const ARGUMENT: &str = "--overlay";
 pub const LABEL: &str = "overlay";
 
+/// Bordas da tela, na ordem do gtk-layer-shell.
+const RIGHT: c_int = 1;
+const TOP: c_int = 2;
 const LAYER_OVERLAY: c_int = 3;
 const KEYBOARD_EXCLUSIVE: c_int = 1;
 const EDGES: c_int = 4;
@@ -33,6 +36,7 @@ struct LayerShell {
     set_layer: unsafe extern "C" fn(*mut GtkWindow, c_int),
     set_keyboard: unsafe extern "C" fn(*mut GtkWindow, c_int),
     set_anchor: unsafe extern "C" fn(*mut GtkWindow, c_int, c_int),
+    set_margin: unsafe extern "C" fn(*mut GtkWindow, c_int, c_int),
     set_zone: unsafe extern "C" fn(*mut GtkWindow, c_int),
     set_namespace: unsafe extern "C" fn(*mut GtkWindow, *const c_char),
 }
@@ -59,6 +63,7 @@ fn layer_shell() -> Option<&'static LayerShell> {
                     set_layer: *library.get(c"gtk_layer_set_layer").ok()?,
                     set_keyboard: *library.get(c"gtk_layer_set_keyboard_mode").ok()?,
                     set_anchor: *library.get(c"gtk_layer_set_anchor").ok()?,
+                    set_margin: *library.get(c"gtk_layer_set_margin").ok()?,
                     set_zone: *library.get(c"gtk_layer_set_exclusive_zone").ok()?,
                     set_namespace: *library.get(c"gtk_layer_set_namespace").ok()?,
                 })
@@ -102,6 +107,26 @@ pub fn close(app: &AppHandle) {
     if let Some(panel) = app.get_webview_window(LABEL) {
         let _ = panel.destroy();
     }
+}
+
+/// Prende a janela ao canto superior direito, por cima do jogo e sem receber o
+/// teclado. Devolve `false` se o sistema não permite.
+pub fn pin(window: &gtk::Window, margin: i32) -> bool {
+    let Some(shell) = layer_shell() else {
+        return false;
+    };
+    let raw: *mut GtkWindow = window.to_glib_none().0;
+    // SAFETY: a janela existe e estamos na thread principal.
+    unsafe {
+        (shell.init)(raw);
+        (shell.set_namespace)(raw, NAMESPACE.as_ptr());
+        (shell.set_layer)(raw, LAYER_OVERLAY);
+        for edge in [RIGHT, TOP] {
+            (shell.set_anchor)(raw, edge, 1);
+            (shell.set_margin)(raw, edge, margin);
+        }
+    }
+    true
 }
 
 fn open(app: &AppHandle) -> tauri::Result<()> {

@@ -56,6 +56,7 @@ const snapshot: api.Snapshot = {
   can_login: false,
   sounds: false,
   discord: true,
+  notices: true,
   bedrock: { engine: "umu", exe: "", proton: "", command: "", prefix: "/p" },
   bedrock_missing: null,
   protons: [],
@@ -84,7 +85,7 @@ const empty: api.InstanceContent = {
   pack: null,
   items: [],
   can_undo: false,
-  pending: { add: [], remove: [] },
+  pending: { add: [], remove: [], switch: {} },
   shader: null,
 };
 
@@ -686,13 +687,13 @@ test("com o jogo aberto, mods esperam o reinício e os do modpack ficam", async 
   render(<Overlay />);
   fireEvent.click(await screen.findByRole("button", { name: "Instalar Projeto" }));
   expect(await screen.findByText(/Projeto será aplicado quando o jogo reiniciar/)).toBeTruthy();
-  expect(api.addRunning).toHaveBeenCalledWith("mundo", "p1");
+  expect(api.addRunning).toHaveBeenCalledWith("mundo", "p1", "Projeto");
   expect(screen.queryByRole("button", { name: "Reiniciar e aplicar" })).toBeNull();
 
   vi.mocked(api.readContent).mockResolvedValue({
     ...empty,
     items: [item, mine],
-    pending: { add: [], remove: ["mods/meu.jar"] },
+    pending: { add: [], remove: ["mods/meu.jar"], switch: {} },
   });
   fireEvent.click(screen.getByRole("tab", { name: "Instalados" }));
   expect(screen.queryByRole("button", { name: "Remover Do modpack" })).toBeNull();
@@ -726,5 +727,50 @@ test("diz como ver o shader e oferece o mod que falta", async () => {
   go("Instalar Projeto");
   expect(await screen.findByText(/exigem o mod Iris/)).toBeTruthy();
   go("Adicionar");
-  await vi.waitFor(() => expect(api.addRunning).toHaveBeenLastCalledWith("mundo", "iris"));
+  await vi.waitFor(() => expect(api.addRunning).toHaveBeenLastCalledWith("mundo", "iris", "Iris"));
+});
+
+test("um mod na fila aparece na busca, e desativar espera o reinício", async () => {
+  const mine = {
+    kind: "mod" as const,
+    title: "Meu",
+    path: "mods/meu.jar",
+    sha1: "def",
+    project: "outro",
+    version_number: "1",
+    dependency: false,
+    from_pack: false,
+  };
+  const pack = { ...mine, title: "Do modpack", path: "mods/pack.jar", sha1: "abc" };
+  const queued = { ...mine, title: "Projeto", path: "mods/p1.jar", sha1: "ghi", project: "p1" };
+  const items = [mine, { ...pack, from_pack: true }];
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    instances: [instance],
+    status: { mundo: "running" },
+  });
+  vi.mocked(api.contentDetails).mockResolvedValue({});
+  vi.mocked(api.switchRunning).mockResolvedValue();
+  vi.mocked(api.readContent).mockResolvedValue({
+    ...empty,
+    items,
+    pending: { add: [queued], remove: [], switch: {} },
+  });
+  render(<Overlay />);
+  const button = await screen.findByRole("button", { name: "Na fila Projeto" });
+  expect(button).toHaveProperty("disabled", true);
+
+  vi.mocked(api.readContent).mockResolvedValue({
+    ...empty,
+    items,
+    pending: { add: [queued], remove: [], switch: { "mods/meu.jar": false } },
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "Instalados" }));
+  expect(screen.queryByRole("button", { name: "Desativar Do modpack" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Desativar Projeto" })).toBeNull();
+  go("Desativar Meu");
+  expect(await screen.findByText("Desativa ao reiniciar")).toBeTruthy();
+  expect(api.switchRunning).toHaveBeenCalledWith("mundo", "mods/meu.jar", false);
+  expect(screen.getByText("2 alterações prontas")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Ativar Meu" })).toBeTruthy();
 });

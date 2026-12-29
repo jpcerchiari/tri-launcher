@@ -15,13 +15,14 @@ import {
   contentDetails,
   readContent,
   removeRunning,
+  switchRunning,
   restartGame,
   search,
   useShader as chooseShader,
 } from "./api";
 import { installedProjects } from "./installed";
 import { keyLabel } from "./keys";
-import { Locked } from "./pages/ContentList";
+import { Locked, Power } from "./pages/ContentList";
 import { Card, tabs } from "./pages/Explore";
 import { Button, Tabs } from "./ui";
 import { working } from "./Updates";
@@ -56,7 +57,7 @@ export function OverlayContent(props: {
   const { id } = instance;
   const [content, setContent] = useState<InstanceContent | null>(null);
   const [details, setDetails] = useState<Record<string, Details>>({});
-  const [projects, setProjects] = useState<ReadonlySet<string>>(new Set());
+  const [projects, setProjects] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [notice, setNotice] = useState<{ text: string; missing?: string | null } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
@@ -89,7 +90,7 @@ export function OverlayContent(props: {
   const add = async (project: string, title: string, kind: ProjectType) => {
     setBusy(project);
     setNotice(null);
-    const outcome = await run(addRunning(id, project));
+    const outcome = await run(addRunning(id, project, title));
     if (outcome) setNotice({ text: advice(kind, title, outcome), missing: outcome.missing });
     setBusy(null);
     load();
@@ -103,9 +104,12 @@ export function OverlayContent(props: {
     return done;
   };
 
-  const pending = content?.pending ?? { add: [], remove: [] };
+  const pending = content?.pending ?? { add: [], remove: [], switch: {} };
+  const switched = Object.values(pending.switch);
   const waiting =
-    pending.add.filter(({ dependency }) => !dependency).length + pending.remove.length;
+    pending.add.filter(({ dependency }) => !dependency).length +
+    pending.remove.length +
+    switched.length;
   const running = props.status === "running";
 
   if (restarting) {
@@ -154,6 +158,7 @@ export function OverlayContent(props: {
           content={content}
           details={details}
           busy={busy !== null || !running}
+          onSwitch={(path, on) => void act(path, switchRunning(id, path, on))}
           onRemove={(path) => void act(path, removeRunning(id, path))}
           onShader={async ({ path, sha1, title }) => {
             setBusy(path);
@@ -191,9 +196,9 @@ export function OverlayContent(props: {
             fechar o jogo.
             {props.hosting && " Os amigos no seu mundo serão desconectados."}
           </p>
-          {pending.remove.length > 0 && (
+          {(pending.remove.length > 0 || switched.includes(false)) && (
             <p className="mt-2 text-[13px] text-danger">
-              Blocos e itens de um mod removido desaparecem do mundo.
+              Blocos e itens de um mod removido ou desativado desaparecem do mundo.
             </p>
           )}
         </footer>
@@ -204,7 +209,7 @@ export function OverlayContent(props: {
 
 function Search(props: {
   instance: Instance;
-  projects: ReadonlySet<string>;
+  projects: ReadonlyMap<string, boolean>;
   busy: string | null;
   disabled: boolean;
   progress?: Progress;
@@ -281,7 +286,9 @@ function Search(props: {
           {hits?.map((hit) => {
             const has = props.projects.has(hit.project_id);
             const label = has
-              ? "Instalado"
+              ? props.projects.get(hit.project_id)
+                ? "Na fila"
+                : "Instalado"
               : props.busy === hit.project_id
                 ? working(props.progress, "Baixando…")
                 : "Instalar";
@@ -315,6 +322,7 @@ function Installed(props: {
   content: InstanceContent | null;
   details: Record<string, Details>;
   busy: boolean;
+  onSwitch: (path: string, on: boolean) => void;
   onRemove: (path: string) => void;
   onShader: (item: ContentItem) => void;
 }) {
@@ -342,6 +350,8 @@ function Installed(props: {
       {rows.map(({ item, state }) => {
         const title = titleOf(item);
         const icon = details[item.sha1]?.icon_url;
+        const on = pending.switch[item.path] ?? !item.disabled;
+        const switching = !state && item.path in pending.switch;
         const inUse = item.kind === "shader" && content.shader === item.path;
         return (
           <li
@@ -354,7 +364,7 @@ function Installed(props: {
                 alt=""
                 loading="lazy"
                 decoding="async"
-                className="size-11 shrink-0 rounded-lg bg-white/10 object-cover"
+                className={`size-11 shrink-0 rounded-lg bg-white/10 object-cover ${on ? "" : "opacity-45 grayscale"}`}
               />
             ) : (
               <span
@@ -366,20 +376,26 @@ function Installed(props: {
             )}
             <span className="min-w-0 flex-1">
               <span
-                className={`block truncate text-[14px] font-bold ${state === "removed" ? "text-white/50 line-through" : ""}`}
+                className={`block truncate text-[14px] font-bold ${state === "removed" ? "text-white/50 line-through" : on ? "" : "text-white/60"}`}
               >
                 {title}
               </span>
               <span
-                className={`block truncate text-xs ${state || inUse ? "text-accent" : "text-white/60"}`}
+                className={`block truncate text-xs ${state || switching || inUse ? "text-accent" : "text-white/60"}`}
               >
                 {state === "added"
                   ? "Entra ao reiniciar"
                   : state === "removed"
                     ? "Sai ao reiniciar"
-                    : inUse
-                      ? "Shader em uso"
-                      : item.version_number || (item.dependency ? "Dependência" : "")}
+                    : switching
+                      ? on
+                        ? "Ativa ao reiniciar"
+                        : "Desativa ao reiniciar"
+                      : !on
+                        ? "Desativado"
+                        : inUse
+                          ? "Shader em uso"
+                          : item.version_number || (item.dependency ? "Dependência" : "")}
               </span>
             </span>
             {item.kind === "shader" && !inUse && (
@@ -391,6 +407,14 @@ function Installed(props: {
               >
                 Usar
               </Button>
+            )}
+            {item.kind === "mod" && !item.from_pack && !state && (
+              <Power
+                title={title}
+                on={on}
+                disabled={props.busy}
+                onChange={(next) => props.onSwitch(item.path, next)}
+              />
             )}
             {item.from_pack ? (
               <Locked />

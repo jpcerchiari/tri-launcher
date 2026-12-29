@@ -2,6 +2,7 @@ mod commands;
 mod friends;
 mod games;
 mod images;
+mod notices;
 mod overlay;
 mod tray;
 mod updates;
@@ -149,6 +150,9 @@ fn main() {
             commands::install_pack,
             commands::set_sounds,
             commands::set_discord,
+            commands::set_notices,
+            commands::set_enabled,
+            commands::switch_running,
             commands::set_bedrock,
             commands::play_bedrock,
             commands::install_bedrock,

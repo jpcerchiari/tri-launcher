@@ -28,7 +28,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{
     AppState, STARTED,
     games::{self, Reservation, Status},
-    overlay,
+    notices, overlay,
     updates::{self, Update, Updates},
     window,
 };
@@ -59,6 +59,8 @@ pub struct Snapshot {
     sounds: bool,
     /// Se mostra o jogo no Discord; `None` em builds sem o aplicativo de lá.
     discord: Option<bool>,
+    /// Se mostra avisos por cima do jogo.
+    notices: bool,
     bedrock: Bedrock,
     /// O que falta para abrir o Bedrock.
     bedrock_missing: Option<&'static str>,
@@ -82,6 +84,7 @@ pub fn snapshot(state: State<'_, AppState>, updates: State<'_, Updates>) -> Repl
     let settings = state.settings.lock().unwrap().clone();
     Ok(Snapshot {
         sounds: settings.sounds,
+        notices: !settings.hide_notices,
         discord: games::discord_app().map(|_| !settings.hide_activity),
         bedrock_missing: settings.bedrock.missing(&state.managed),
         bedrock: settings.bedrock,
@@ -146,6 +149,13 @@ pub fn set_sounds(app: AppHandle, state: State<'_, AppState>, sounds: bool) -> R
 #[tauri::command]
 pub fn set_discord(app: AppHandle, state: State<'_, AppState>, shown: bool) -> Reply<()> {
     change_settings(&state, |settings| settings.hide_activity = !shown)?;
+    games::changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_notices(app: AppHandle, state: State<'_, AppState>, shown: bool) -> Reply<()> {
+    change_settings(&state, |settings| settings.hide_notices = !shown)?;
     games::changed(&app);
     Ok(())
 }
@@ -300,7 +310,12 @@ pub async fn content_details(
     id: String,
 ) -> Reply<HashMap<String, Details>> {
     let items = state.content.state(&id).map_err(text)?.items;
-    let hashes: Vec<String> = items.into_iter().map(|item| item.sha1).collect();
+    let waiting = state.content.pending(&id).map_err(text)?.add;
+    let hashes: Vec<String> = items
+        .into_iter()
+        .chain(waiting.into_iter().map(|queued| queued.item))
+        .map(|item| item.sha1)
+        .collect();
     state.content.api().details(&hashes).await.map_err(text)
 }
 
@@ -331,6 +346,37 @@ pub async fn remove_content(
     state.content.remove(&id, &path).await.map_err(text)
 }
 
+/// Ativa ou desativa um mod sem removê-lo.
+#[tauri::command]
+pub async fn set_enabled(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    path: String,
+    enabled: bool,
+) -> Reply<()> {
+    let _reservation = reserve(&app, &id)?;
+    let changed = state.content.set_enabled(&id, &path, enabled).await;
+    changed.map_err(text)
+}
+
+/// O mesmo com o jogo aberto; vale quando ele fechar.
+#[tauri::command]
+pub async fn switch_running(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    path: String,
+    enabled: bool,
+) -> Reply<()> {
+    let _live = state.live.lock().await;
+    while_running(&state, &id)?;
+    let changed = state.content.switch_running(&id, &path, enabled);
+    changed.map_err(text)?;
+    games::changed(&app);
+    Ok(())
+}
+
 fn while_running(state: &AppState, id: &str) -> Reply<()> {
     if state.games.any_running_id(id) {
         return Ok(());
@@ -345,15 +391,32 @@ pub async fn add_running(
     state: State<'_, AppState>,
     id: String,
     project: String,
+    title: String,
 ) -> Reply<Outcome> {
     let _live = state.live.lock().await;
     while_running(&state, &id)?;
     let send = games::reporter(&app, &id);
-    let outcome = state
+    let added = state
         .content
         .add_running(&id, &project, &|p| send("content", p))
-        .await
-        .map_err(text)?;
+        .await;
+    // Quem fechou o painel durante o download fica sabendo pelo aviso.
+    let outcome = match added {
+        Ok(outcome) => outcome,
+        Err(e) => {
+            let detail = "Abra o painel para tentar novamente";
+            notices::show_in_game(&app, format!("{title} não foi instalado"), detail);
+            return Err(text(e));
+        }
+    };
+    let detail = if outcome.queued {
+        "Entra quando o jogo reiniciar"
+    } else if outcome.reload_key.is_some() {
+        "Recarregue os shaders do jogo para ativar"
+    } else {
+        "Já está na pasta do jogo"
+    };
+    notices::show_in_game(&app, format!("{title} foi baixado"), detail);
     games::changed(&app);
     Ok(outcome)
 }
@@ -463,6 +526,7 @@ pub async fn install_pack(
         .create_from_pack(&project, None, &title, &config, &|p| send("content", p))
         .await
         .map_err(text)?;
+    notices::show_in_game(&app, format!("{title} foi instalado"), "Pronto para jogar");
     games::changed(&app);
     Ok(instance.id)
 }

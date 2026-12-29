@@ -8,7 +8,7 @@ use launcher_core::{
 };
 use tauri::{AppHandle, Manager};
 
-use crate::{AppState, games, overlay};
+use crate::{AppState, games, notices, overlay};
 
 /// Intervalo entre as consultas a quem está online.
 const REFRESH: Duration = Duration::from_secs(30);
@@ -71,24 +71,24 @@ fn handle(app: &AppHandle, event: Event) {
         "" => "Um jogador".to_owned(),
         _ => name,
     };
-    let message = match event {
+    let (message, detail) = match event {
         Event::Changed => return,
-        Event::Request(name) => format!("{} enviou um pedido de amizade", who(name)),
-        Event::Accepted(name) => format!("{} aceitou o pedido de amizade", who(name)),
-        Event::Opened(name) => format!("{} abriu um mundo", who(name)),
+        Event::Request(name) => (
+            format!("{} enviou um pedido de amizade", who(name)),
+            "Responda no painel ou no launcher",
+        ),
+        Event::Accepted(name) => (
+            format!("{} aceitou o pedido de amizade", who(name)),
+            "Os mundos abertos aparecem em Amigos",
+        ),
+        Event::Opened(name) => (
+            format!("{} abriu um mundo", who(name)),
+            "Entre pelo painel ou pelo launcher",
+        ),
+        Event::Joined(name) => (
+            format!("{} está entrando", who(name)),
+            "No mundo que você abriu",
+        ),
     };
-    let focused = app
-        .get_webview_window("main")
-        .is_some_and(|window| window.is_focused().unwrap_or(false));
-    if focused || overlay::is_open(app) {
-        return;
-    }
-    tauri::async_runtime::spawn(async move {
-        // Sem serviço de notificações, o aviso fica só no launcher.
-        let _ = notify_rust::Notification::new()
-            .appname("Tri Launcher")
-            .summary(&message)
-            .show_async()
-            .await;
-    });
+    notices::show(app, message, detail);
 }

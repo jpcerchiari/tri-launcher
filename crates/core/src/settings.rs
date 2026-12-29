@@ -32,6 +32,8 @@ pub struct Settings {
     pub sounds: bool,
     /// Não mostra o jogo aberto no Discord.
     pub hide_activity: bool,
+    /// Não mostra avisos por cima do jogo.
+    pub hide_notices: bool,
     pub bedrock: Bedrock,
 }
 

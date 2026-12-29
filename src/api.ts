@@ -57,6 +57,8 @@ export interface ContentItem {
   version_number: string;
   dependency: boolean;
   from_pack: boolean;
+  /** Fica guardado, mas o jogo não o carrega. */
+  disabled?: boolean;
 }
 
 export interface InstanceContent {
@@ -64,7 +66,7 @@ export interface InstanceContent {
   items: ContentItem[];
   can_undo: boolean;
   /** Mods à espera de o jogo fechar; `remove` traz caminhos. */
-  pending: { add: ContentItem[]; remove: string[] };
+  pending: { add: ContentItem[]; remove: string[]; switch: Record<string, boolean> };
   /** Caminho do shader em uso. */
   shader: string | null;
 }
@@ -247,6 +249,8 @@ export interface Snapshot {
   accounts: { accounts: Account[]; active: string | null };
   config: GameConfig;
   sounds: boolean;
+  /** Se mostra avisos por cima do jogo. */
+  notices: boolean;
   /** `null` em builds sem o aplicativo do Discord. */
   discord: boolean | null;
   bedrock: Bedrock;
@@ -299,6 +303,7 @@ export const snapshot = () => invoke<Snapshot>("snapshot");
 export const versions = () => invoke<{ versions: GameVersion[] }>("versions");
 export const saveTheme = (theme: Theme) => invoke<void>("set_theme", { theme });
 export const saveDiscord = (shown: boolean) => invoke<void>("set_discord", { shown });
+export const saveNotices = (shown: boolean) => invoke<void>("set_notices", { shown });
 export const saveSounds = (sounds: boolean) => invoke<void>("set_sounds", { sounds });
 export const saveBedrock = (bedrock: Bedrock) => invoke<void>("set_bedrock", { bedrock });
 export const playBedrock = () => invoke<void>("play_bedrock");
@@ -336,8 +341,12 @@ export const addContent = (id: string, project: string) =>
   invoke<void>("add_content", { id, project });
 export const removeContent = (id: string, path: string) =>
   invoke<void>("remove_content", { id, path });
-export const addRunning = (id: string, project: string) =>
-  invoke<Outcome>("add_running", { id, project });
+export const setEnabled = (id: string, path: string, enabled: boolean) =>
+  invoke<void>("set_enabled", { id, path, enabled });
+export const addRunning = (id: string, project: string, title: string) =>
+  invoke<Outcome>("add_running", { id, project, title });
+export const switchRunning = (id: string, path: string, enabled: boolean) =>
+  invoke<void>("switch_running", { id, path, enabled });
 export const removeRunning = (id: string, path: string) =>
   invoke<void>("remove_running", { id, path });
 export const useShader = (id: string, path: string) => invoke<Outcome>("use_shader", { id, path });
