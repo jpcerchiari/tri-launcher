@@ -20,7 +20,7 @@ use crate::{
     Error, Result,
     download::{Check, Downloader, Job, sha1_of},
     error::IoContext,
-    files,
+    files, outside,
     paths::{Paths, safe_join},
     version::{Arguments, Library, Version},
 };
@@ -453,7 +453,7 @@ async fn run_processor(
         .map(|arg| resolve(arg))
         .collect::<Result<Vec<_>>>()?;
 
-    let output = Command::new(context.java)
+    let output = Command::from(outside::command(context.java))
         .arg("-cp")
         .arg(classpath.join(":"))
         .arg(main_class(&jar)?)

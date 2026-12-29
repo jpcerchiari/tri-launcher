@@ -1,3 +1,4 @@
+mod appimage;
 mod commands;
 mod friends;
 mod games;
@@ -116,6 +117,11 @@ fn main() {
         }
     }
 
+    // SAFETY: nenhuma outra thread foi criada até aqui.
+    unsafe { appimage::enter() };
+    // O compositor usa este nome para achar o ícone e as regras da janela.
+    gtk::glib::set_prgname(Some("tri-launcher"));
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
             if arguments.iter().any(|one| one == overlay::ARGUMENT) {
@@ -199,6 +205,7 @@ fn main() {
             commands::restart_game,
             commands::close_overlay,
             commands::show_launcher,
+            commands::add_to_menu,
             commands::restart,
             commands::open_release,
         ])
@@ -214,6 +221,7 @@ fn main() {
                 std::process::exit(0);
             }
             overlay::command();
+            appimage::refresh_menu();
             let config_dir = app.path().app_config_dir()?;
             let paths = Paths::new(app.path().app_data_dir()?);
             for dir in [&config_dir, &paths.root] {

@@ -69,6 +69,7 @@ const snapshot: api.Snapshot = {
   problems: {},
   version: "0.2.0",
   can_update: true,
+  in_menu: null,
   friends: { enabled: false, code: null, friends: [], hosting: null },
   overlay: null,
   update: { state: "none" },

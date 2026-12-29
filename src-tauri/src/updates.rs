@@ -6,7 +6,7 @@ use launcher_core::{Result, update};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::{AppState, games};
+use crate::{AppState, appimage, games};
 
 /// Endereço do release mais novo. Só os builds oficiais o recebem, para que um
 /// build local nunca seja trocado.
@@ -43,7 +43,10 @@ impl Updates {
     /// Criado na abertura: depois da troca, o sistema já não sabe o caminho.
     pub fn new() -> std::io::Result<Self> {
         Ok(Self {
-            exe: std::env::current_exe()?,
+            exe: match appimage::file() {
+                Some(file) => file,
+                None => std::env::current_exe()?,
+            },
             state: Mutex::default(),
             checking: tokio::sync::Mutex::default(),
         })

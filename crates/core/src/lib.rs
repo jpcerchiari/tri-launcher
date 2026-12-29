@@ -19,6 +19,7 @@ pub mod loaders;
 pub mod logs;
 pub mod modrinth;
 pub mod nbt;
+pub mod outside;
 pub mod paths;
 pub mod places;
 pub mod runtime;

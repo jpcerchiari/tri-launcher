@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  addToMenu,
   type Snapshot,
   type Theme,
   checkUpdate,
@@ -44,7 +45,7 @@ function OverlayShortcut({ command }: { command: string }) {
           Exibe os mods e os amigos sem sair do jogo. No Hyprland, adicione a linha do formato que
           você usa ao arquivo de atalhos.
         </p>
-        <ul className="grid gap-2">
+        <ul className="grid grid-cols-1 gap-2">
           {Object.entries(lines).map(([format, line]) => (
             <li key={format} className="flex items-center gap-3">
               <span className="w-10 shrink-0 text-[13px] font-bold">{format}</span>
@@ -152,6 +153,17 @@ function Version({ data, run }: { data: Snapshot; run: Run }) {
           )
         )}
       </div>
+      {data.in_menu === false && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-card p-4">
+          <div>
+            <p className="text-[14px] font-bold">Menu de aplicativos</p>
+            <p className="text-[13px] text-muted">
+              Guarde o AppImage em uma pasta definitiva antes de adicionar
+            </p>
+          </div>
+          <Button onClick={() => void run(addToMenu())}>Adicionar</Button>
+        </div>
+      )}
     </section>
   );
 }

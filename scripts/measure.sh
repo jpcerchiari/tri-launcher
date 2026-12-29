@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Mede o tempo de abertura e a RAM (PSS: memória compartilhada dividida entre
 # os processos que a usam) do launcher e dos processos da webview.
-# Uso: scripts/measure.sh [repetições]
+# Uso: [BIN=arquivo] scripts/measure.sh [repetições]
 set -euo pipefail
 
-bin="$(dirname "$0")/../target/release/tri-launcher"
+bin="${BIN:-$(dirname "$0")/../target/release/tri-launcher}"
 runs="${1:-5}"
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT

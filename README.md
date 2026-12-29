@@ -25,30 +25,29 @@ Not an official Minecraft product. Not approved by or associated with Mojang or 
 
 ## Instalar
 
-Baixe o `.tar.gz` em [Releases](https://github.com/jpcerchiari/tri-launcher/releases). No Arch/Omarchy:
+1. Baixe o `.AppImage` em [Releases](https://github.com/jpcerchiari/tri-launcher/releases) e guarde em
+   uma pasta definitiva, como `~/Applications`.
+2. Permita a execução e abra:
 
-```sh
-sudo pacman -S --needed webkit2gtk-4.1
-tar -xzf tri-launcher-linux-x86_64.tar.gz && cd tri-launcher-linux-x86_64
-install -Dm755 tri-launcher ~/.local/bin/tri-launcher
-install -Dm644 tri-launcher.desktop -t ~/.local/share/applications
-install -Dm644 icon.svg ~/.local/share/icons/hicolor/scalable/apps/tri-launcher.svg
-```
+   ```sh
+   chmod +x tri-launcher-linux-x86_64.AppImage
+   ./tri-launcher-linux-x86_64.AppImage
+   ```
+
+3. Em Preferências, use "Menu de aplicativos" para abri-lo pelo menu do sistema.
+
+Não é preciso instalar bibliotecas. Se o sistema informar que falta o FUSE, instale o pacote `fuse3`.
+Requer um sistema com glibc 2.39 ou mais novo, como Arch, Omarchy, Fedora 40 ou Ubuntu 24.04.
 
 O launcher verifica atualizações ao abrir e a cada 6 horas e as instala automaticamente. Para isso,
-deve estar em uma pasta com permissão de escrita, como `~/.local/bin`; em `/usr/bin`, ele apenas
-notifica.
+deve estar em uma pasta com permissão de escrita; nas outras, ele apenas notifica.
 
 ## Painel sobre o jogo (experimental)
 
 Instala conteúdo e mostra os amigos por cima do Minecraft, até em tela cheia. Funciona no Hyprland, no Sway e no KDE com
-Wayland, e precisa da biblioteca `gtk-layer-shell`:
+Wayland.
 
-```sh
-sudo pacman -S --needed gtk-layer-shell
-```
-
-Depois, reinicie o launcher e copie a linha do atalho em Preferências. O launcher precisa estar aberto,
+Copie a linha do atalho em Preferências. O launcher precisa estar aberto,
 mesmo que só na bandeja. O atalho abre e fecha o painel, e Esc também fecha.
 
 O que acontece com o jogo aberto:
@@ -86,6 +85,7 @@ npm run tauri dev
 | `npm test` | testes da interface |
 | `cargo test --workspace` | testes do Rust |
 | `npm run tauri build -- --no-bundle` | build local em `target/release` |
+| `scripts/appimage.sh arquivo.AppImage` | empacota o build local |
 | `scripts/measure.sh` | mede abertura e RAM do build local |
 
 ## Organização

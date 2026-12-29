@@ -12,6 +12,7 @@ use crate::{
     Error, Result,
     error::IoContext,
     install::{Installed, blocking, link_or_copy},
+    outside,
     paths::Paths,
     places::{Join, split_address},
     version::flatten,
@@ -188,7 +189,7 @@ pub async fn launch(
         let (source, target) = (source.clone(), game_dir.join("resources"));
         blocking(move || copy_tree(&source, &target)).await?;
     }
-    Command::new(&installed.java)
+    Command::from(outside::command(&installed.java))
         .args(arguments(installed, paths, session, options))
         .current_dir(game_dir)
         .stdin(Stdio::null())

@@ -20,6 +20,7 @@ use crate::{
     download::{Check, Downloader, Job, Progress},
     error::IoContext,
     install::blocking,
+    outside,
     paths::Paths,
 };
 
@@ -128,13 +129,10 @@ impl Managed {
         let app = self.app().join("AppRun");
         let home = self.home();
         fs::create_dir_all(&home).at(&home)?;
-        Command::new(&app)
+        Command::from(outside::command(&app))
             .args(args)
             .env("BOL_HOME", &home)
             .env("BOL_LANG", "pt_BR")
-            // Ajuste da nossa janela, que não deve valer para a de login dele.
-            .env_remove("WEBKIT_DISABLE_DMABUF_RENDERER")
-            .env_remove("JSC_useJIT")
             .current_dir(&home)
             .process_group(0)
             .stdin(Stdio::null())
@@ -190,7 +188,7 @@ fn extract(image: &Path, app: &Path) -> Result<()> {
         fs::remove_dir_all(&staging).at(&staging)?;
     }
     fs::create_dir_all(&staging).at(&staging)?;
-    let status = std::process::Command::new(image)
+    let status = outside::command(image)
         .arg("--appimage-extract")
         .current_dir(&staging)
         .stdin(Stdio::null())

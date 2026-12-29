@@ -19,6 +19,8 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      APPIMAGE_NAME: tri-launcher-linux-x86_64.AppImage
     steps:
       - uses: actions/checkout@v7
       - name: Confere a versão
@@ -37,7 +39,9 @@ jobs:
       - name: Dependências do sistema
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev \
+            patchelf squashfs-tools libgtk-layer-shell0 glib-networking dconf-gsettings-backend \
+            librsvg2-common gsettings-desktop-schemas gstreamer1.0-plugins-{base,good}
       - name: Build
         env:
           TRI_CLIENT_ID: ${{ vars.TRI_CLIENT_ID }}
@@ -46,19 +50,23 @@ jobs:
         run: |
           npm ci
           npm run tauri build -- --no-bundle -- --locked
-      - name: Pacote
+      - name: AppImage
+        run: |
+          scripts/appimage.sh "$APPIMAGE_NAME"
+          test "$("./$APPIMAGE_NAME" --version)" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          sha256sum "$APPIMAGE_NAME" > "$APPIMAGE_NAME.sha256"
+      # Até a 0.8.0, o launcher só sabia se atualizar por este pacote.
+      - name: Passagem para quem usa a 0.8.0 ou anterior
         run: |
           dir=tri-launcher-linux-x86_64
-          install -Dm755 target/release/tri-launcher "$dir/tri-launcher"
-          install -Dm644 assets/tri-launcher.desktop assets/icon.svg -t "$dir"
+          install -Dm755 "$APPIMAGE_NAME" "$dir/tri-launcher"
           tar -czf "$dir.tar.gz" "$dir"
-          sha256sum "$dir.tar.gz" > "$dir.tar.gz.sha256"
       - uses: actions/upload-artifact@v7
         with:
           name: tri-launcher-linux-x86_64
-          path: tri-launcher-linux-x86_64.tar.gz*
+          path: tri-launcher-linux-x86_64.AppImage*
       - name: Publica o release
         if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" --target "$GITHUB_SHA" --generate-notes tri-launcher-linux-x86_64.tar.gz*
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --generate-notes tri-launcher-linux-x86_64.AppImage* tri-launcher-linux-x86_64.tar.gz

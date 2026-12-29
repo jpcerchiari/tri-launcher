@@ -19,6 +19,7 @@ use crate::{
     bedrock_engine::{Managed, Step},
     error::IoContext,
     launch::in_path,
+    outside,
 };
 
 /// Limite do conteúdo descompactado, contra arquivos feitos para encher o disco.
@@ -102,7 +103,7 @@ impl Bedrock {
             Engine::Managed => return managed.run(Step::Play),
             Engine::Umu => {
                 let exe = Path::new(&self.exe);
-                let mut command = Command::new("umu-run");
+                let mut command = Command::from(outside::command("umu-run"));
                 command
                     .arg(exe)
                     .env("WINEPREFIX", &self.prefix)
@@ -117,7 +118,7 @@ impl Bedrock {
                 command
             }
             Engine::Command => {
-                let mut command = Command::new("sh");
+                let mut command = Command::from(outside::command("sh"));
                 command.args(["-c", &self.command]);
                 command
             }

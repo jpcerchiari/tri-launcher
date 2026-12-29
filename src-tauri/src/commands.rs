@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::PathBuf, process::Command};
+use std::{collections::HashMap, path::PathBuf};
 
 use launcher_core::{
     accounts::AccountList,
@@ -14,6 +14,7 @@ use launcher_core::{
     instances::Instance,
     loaders::{self, Kind, Loader, LoaderVersion},
     modrinth::{Details, ProjectType, SearchPage, Target},
+    outside,
     places::{self, Join, Place, Players},
     screenshots::{self, Shot},
     settings::{Settings, Theme},
@@ -26,7 +27,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::{
-    AppState, STARTED,
+    AppState, STARTED, appimage,
     games::{self, Reservation, Status},
     notices, overlay,
     updates::{self, Update, Updates},
@@ -75,6 +76,8 @@ pub struct Snapshot {
     overlay: Option<String>,
     /// Builds locais não se atualizam.
     can_update: bool,
+    /// Se está no menu de aplicativos; `None` fora de um AppImage.
+    in_menu: Option<bool>,
     update: Update,
 }
 
@@ -103,6 +106,7 @@ pub fn snapshot(state: State<'_, AppState>, updates: State<'_, Updates>) -> Repl
         friends: state.friends.view(),
         overlay: overlay::command(),
         can_update: updates::enabled(),
+        in_menu: appimage::in_menu(),
         update: updates.state(),
     })
 }
@@ -992,10 +996,8 @@ pub fn ui_ready() {
 }
 
 fn open(target: &str) -> Reply<()> {
-    let mut child = Command::new("xdg-open")
+    let mut child = outside::command("xdg-open")
         .arg(target)
-        .env_remove("WEBKIT_DISABLE_DMABUF_RENDERER")
-        .env_remove("JSC_useJIT")
         .spawn()
         .map_err(|e| format!("Não foi possível abrir {target}: {e}"))?;
     std::thread::spawn(move || child.wait());
@@ -1035,6 +1037,14 @@ mod tests {
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Reply<()> {
     updates::check(&app).await.map_err(text)
+}
+
+/// Acrescenta o launcher ao menu de aplicativos do sistema.
+#[tauri::command]
+pub fn add_to_menu(app: AppHandle) -> Reply<()> {
+    appimage::add_to_menu().map_err(|e| format!("Não foi possível adicionar ao menu: {e}."))?;
+    games::changed(&app);
+    Ok(())
 }
 
 /// Reabre o launcher, já na versão nova.

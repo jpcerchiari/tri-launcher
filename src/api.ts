@@ -262,6 +262,8 @@ export interface Snapshot {
   problems: Record<string, Problem[]>;
   version: string;
   can_update: boolean;
+  /** Se está no menu de aplicativos; nulo fora do AppImage. */
+  in_menu: boolean | null;
   friends: FriendsView;
   /** Comando do painel sobre o jogo; `null` se o sistema não o permite. */
   overlay: string | null;
@@ -420,6 +422,7 @@ export const setActiveAccount = (uuid: string) => invoke<void>("set_active_accou
 export const readSkin = (uuid: string, refresh: boolean) =>
   invoke<Skin | null>("read_skin", { uuid, refresh });
 export const removeAccount = (uuid: string) => invoke<void>("remove_account", { uuid });
+export const addToMenu = () => invoke<void>("add_to_menu");
 export const checkUpdate = () => invoke<void>("check_update");
 export const restart = () => invoke<void>("restart");
 export const openRelease = () => invoke<void>("open_release");

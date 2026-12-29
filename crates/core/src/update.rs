@@ -1,14 +1,12 @@
 //! Atualização do próprio launcher pelos releases do GitHub.
 
 use std::{
-    fs,
-    io::{self, Read},
+    fs, io,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     time::Duration,
 };
 
-use flate2::read::GzDecoder;
 use serde::Deserialize;
 use tokio::process::Command;
 
@@ -17,12 +15,10 @@ use crate::{
     bedrock_engine::sha256_of,
     download::{Check, Downloader, Job},
     error::IoContext,
+    outside,
 };
 
-const PACKAGE: &str = "tri-launcher-linux-x86_64.tar.gz";
-const BINARY: &str = "tri-launcher";
-/// Bem acima do tamanho do launcher; só barra um arquivo absurdo.
-const MAX_BYTES: u64 = 300 << 20;
+const PACKAGE: &str = "tri-launcher-linux-x86_64.AppImage";
 
 /// Um release mais novo que o launcher aberto.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,12 +123,12 @@ pub async fn install(
                 url: release.url.clone(),
             });
         }
-        fs::write(&new, unpack(&package)?).at(&new)?;
+        fs::copy(&package, &new).at(&new)?;
         fs::set_permissions(&new, fs::Permissions::from_mode(0o755)).at(&new)?;
         // Um launcher que não abre não teria como se consertar.
         if reported_version(&new).await? != release.version {
             return Err(Error::Update(
-                "a nova versão não é compatível com este sistema; atualize os pacotes e tente novamente",
+                "a nova versão não abre neste sistema; a atual foi mantida",
             ));
         }
         fs::File::open(&new)
@@ -155,26 +151,10 @@ fn remove(path: &Path) -> Result<()> {
     }
 }
 
-fn unpack(package: &Path) -> Result<Vec<u8>> {
-    let file = fs::File::open(package).at(package)?;
-    let mut archive = tar::Archive::new(GzDecoder::new(file).take(MAX_BYTES));
-    for entry in archive.entries().at(package)? {
-        let mut entry = entry.at(package)?;
-        let is_binary = entry.header().entry_type().is_file()
-            && entry.path().at(package)?.file_name() == Some(BINARY.as_ref());
-        if is_binary {
-            let mut bytes = Vec::new();
-            entry.read_to_end(&mut bytes).at(package)?;
-            return Ok(bytes);
-        }
-    }
-    Err(Error::Update("o pacote baixado é inválido"))
-}
-
 /// Roda `--version`, que só responde se o sistema tiver as bibliotecas certas.
 async fn reported_version(exe: &Path) -> Result<String> {
     for attempt in 1.. {
-        let output = Command::new(exe)
+        let output = Command::from(outside::command(exe))
             .arg("--version")
             .kill_on_drop(true)
             .output();
@@ -197,7 +177,6 @@ async fn reported_version(exe: &Path) -> Result<String> {
 mod tests {
     use std::collections::HashMap;
 
-    use flate2::{Compression, write::GzEncoder};
     use sha2::{Digest, Sha256};
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
@@ -205,18 +184,6 @@ mod tests {
     };
 
     use super::*;
-
-    fn package(script: &str) -> Vec<u8> {
-        let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
-        for (name, text) in [("icon.svg", "<svg/>"), (BINARY, script)] {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(text.len() as u64);
-            header.set_mode(0o644);
-            tar.append_data(&mut header, format!("pasta/{name}"), text.as_bytes())
-                .unwrap();
-        }
-        tar.into_inner().unwrap().finish().unwrap()
-    }
 
     /// Serve um release falso e devolve o endereço dele.
     async fn serve(tag: &str, package: Vec<u8>, digest: Option<String>) -> String {
@@ -267,9 +234,9 @@ mod tests {
     /// Tenta atualizar da 0.2.0 e devolve o resultado e o executável final.
     async fn update(script: &str, digest: Option<String>) -> (Result<()>, String) {
         let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join(BINARY);
+        let exe = dir.path().join("tri-launcher");
         fs::write(&exe, "antigo").unwrap();
-        let base = serve("v0.10.0", package(script), digest).await;
+        let base = serve("v0.10.0", script.into(), digest).await;
         let downloader = Downloader::new().unwrap();
         let result = async {
             let release = latest(&downloader, &format!("{base}/latest"), "0.2.0")
@@ -287,7 +254,7 @@ mod tests {
 
     #[tokio::test]
     async fn replaces_the_executable_with_the_new_version() {
-        let (result, exe) = update(GOOD, digest(&package(GOOD))).await;
+        let (result, exe) = update(GOOD, digest(GOOD.as_bytes())).await;
         result.unwrap();
         assert_eq!(exe, GOOD);
     }
@@ -298,7 +265,7 @@ mod tests {
         for (script, digest) in [
             (GOOD, digest(b"outro")),
             (GOOD, None),
-            (broken, digest(&package(broken))),
+            (broken, digest(broken.as_bytes())),
         ] {
             let (result, exe) = update(script, digest).await;
             assert!(result.is_err());
@@ -323,7 +290,9 @@ mod tests {
     #[test]
     fn knows_when_it_cannot_replace() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(can_replace(&dir.path().join(BINARY)));
-        assert!(!can_replace(&dir.path().join("nao-existe").join(BINARY)));
+        assert!(can_replace(&dir.path().join("tri-launcher")));
+        assert!(!can_replace(
+            &dir.path().join("nao-existe").join("tri-launcher")
+        ));
     }
 }
