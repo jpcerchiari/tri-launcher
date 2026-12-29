@@ -5,7 +5,7 @@ Uma etapa só conta como pronta quando o critério é verificado.
 | # | Etapa | Pronto quando | Estado |
 |---|---|---|---|
 | 1 | Base: janela, temas, CI | abre em menos de 1 s; RAM perto de 200 MB com a webview | medido em ambiente virtual; falta medir em um PC com GPU |
-| 2 | Contas Microsoft | entrar, trocar, renovar e sair funcionam | pronto contra servidor simulado; falta o registro do app na Microsoft |
+| 2 | Contas Microsoft | entrar, trocar, renovar e sair funcionam | pronto contra servidor simulado; app aprovado pela Mojang em 29/12/2026; falta entrar pelo launcher com uma conta real |
 | 3 | Java Edition: download, Java correto, abrir, logs | uma versão antiga e a atual abrem | pronto: 1.8.9 e 26.4.1 (Wayland) abertas em modo demo |
 | 4 | Instâncias isoladas | duas versões coexistem sem misturar arquivos | pronto |
 | 5 | Config universal | agachar é aplicado antes e depois da 1.13 | pronto: conferido no arquivo dos dois jogos |
@@ -18,7 +18,7 @@ Uma etapa só conta como pronta quando o critério é verificado.
 | 12 | Mundos, servidores e tempo de jogo na tela inicial | um clique entra no mundo ou no servidor | pronto; falta um servidor real com registro SRV |
 | 13 | Exportar e importar instâncias (.mrpack) | a instância importada é igual à exportada | pronto: Fabulously Optimized |
 | 14 | Capturas de tela e fundo da instância | galeria, visualização e fundo com capturas reais | pronto |
-| 15 | Skins e capas | salvar, importar e aplicar na conta | pronto contra servidor simulado; falta a aprovação da Microsoft |
+| 15 | Skins e capas | salvar, importar e aplicar na conta | pronto contra servidor simulado; falta testar com uma conta real |
 | 16 | Atividade no Discord | aparece ao abrir o jogo e some ao fechar | pronto contra um Discord simulado; falta o registro do aplicativo |
 
 Fora da primeira versão: importar de outros launchers e backup de mundos.
