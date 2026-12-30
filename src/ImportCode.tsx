@@ -3,6 +3,7 @@ import { type CodeItem, type CodePreview, type Progress, importCode, readCode } 
 import { loaderNames } from "./names";
 import { Scene } from "./Scene";
 import { biomeOf, biomes } from "./scene";
+import { DirectFiles } from "./SharedPack";
 import { Button, Studio, inputClass } from "./ui";
 import { working } from "./Updates";
 
@@ -60,7 +61,11 @@ export function ImportCode(props: {
     setBusy(true);
     setFailure(null);
     try {
-      const id = await importCode(typed, biome);
+      const id = await importCode(
+        typed,
+        biome,
+        preview!.direct.map(({ sha1 }) => sha1),
+      );
       props.onClose();
       props.onCreated(id);
     } catch (e) {
@@ -71,7 +76,7 @@ export function ImportCode(props: {
 
   const seed = preview?.name ?? "codigo";
   const biome = biomeOf(seed);
-  const { pack, items = [], missing = 0 } = preview ?? {};
+  const { pack, items = [], missing = 0, direct = [], shared } = preview ?? {};
   return (
     <Studio
       label="Importar código"
@@ -120,7 +125,13 @@ export function ImportCode(props: {
             className="display h-12 text-[15px] tabular-nums"
             disabled={!preview || busy}
           >
-            {busy ? working(props.progress, "Instalando…") : "Instalar"}
+            {busy
+              ? working(props.progress, "Instalando…")
+              : direct.length > 0
+                ? "Aceitar mods e entrar"
+                : shared
+                  ? "Entrar"
+                  : "Instalar"}
           </Button>
         </form>
       }
@@ -135,6 +146,23 @@ export function ImportCode(props: {
               ? "Lendo o código…"
               : "O conteúdo da instância aparece aqui antes da instalação."}
           </p>
+        )}
+        {shared && (
+          <p className="mb-5 rounded-xl border border-accent/40 bg-accent/10 p-4 text-[13px]">
+            <strong className="block text-[14px]">Modpack compartilhado</strong>
+            As alterações de quem o criou serão instaladas automaticamente. Você ainda pode
+            adicionar seus próprios mods. Os participantes não veem seu endereço IP.
+          </p>
+        )}
+        {direct.length > 0 && (
+          <section className="mb-6 rounded-xl border border-danger/60 p-4">
+            <h2 className="mb-1 text-[15px]">
+              {direct.length === 1
+                ? "1 mod de fora do Modrinth"
+                : `${direct.length} mods de fora do Modrinth`}
+            </h2>
+            <DirectFiles files={direct} />
+          </section>
         )}
         {pack && (
           <section className="mb-7">
@@ -181,7 +209,7 @@ export function ImportCode(props: {
             </ul>
           </section>
         )}
-        {preview && !pack && items.length === 0 && missing === 0 && (
+        {preview && !pack && items.length + missing + direct.length === 0 && (
           <p className="rounded-xl border border-line bg-card p-8 text-[13px] text-muted">
             Esta instância não tem mods, resource packs ou shaders.
           </p>

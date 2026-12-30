@@ -20,6 +20,7 @@ import {
 import { Landscapes } from "../CreateInstance";
 import { Performance, levels } from "../Performance";
 import { PlaceList } from "../Places";
+import { SharedPack } from "../SharedPack";
 import { ShareInstance } from "../ShareInstance";
 import { Problems } from "../Problems";
 import { levelGlyphs } from "../glyphs";
@@ -215,6 +216,7 @@ export function InstanceDetail(props: {
             </p>
           )
         )}
+        {tab === "content" && <SharedPack instance={instance} data={data} busy={busy} run={run} />}
         {tab === "content" && (
           <ContentList
             instance={instance}
@@ -286,7 +288,7 @@ export function InstanceDetail(props: {
         />
       )}
       {confirming === "share" && (
-        <ShareInstance instance={instance} onClose={() => setConfirming(null)} />
+        <ShareInstance instance={instance} data={data} onClose={() => setConfirming(null)} />
       )}
       {confirming === "delete" && (
         <Dialog title={`Excluir “${instance.name}”?`} onClose={() => setConfirming(null)}>

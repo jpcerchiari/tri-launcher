@@ -70,7 +70,7 @@ const snapshot: api.Snapshot = {
   version: "0.2.0",
   can_update: true,
   in_menu: null,
-  friends: { enabled: false, code: null, friends: [], hosting: null },
+  friends: { enabled: false, code: null, friends: [], hosting: null, packs: [] },
   overlay: null,
   update: { state: "none" },
 };
@@ -437,13 +437,89 @@ test("compartilha e importa por código", async () => {
     pack: null,
     items: [{ kind: "mod", title: "Sodium", icon_url: null, version_number: "1.0" }],
     missing: 1,
+    shared: false,
+    direct: [],
   });
   fireEvent.change(field, { target: { value: " tri1abc " } });
   expect(await screen.findByText("Sodium")).toBeTruthy();
   expect(screen.getByText(/1 item não está mais disponível/)).toBeTruthy();
   fireEvent.click(install());
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(api.importCode).toHaveBeenCalledWith("tri1abc", expect.any(String));
+  expect(api.importCode).toHaveBeenCalledWith("tri1abc", expect.any(String), []);
+});
+
+test("cria e acompanha um modpack compartilhado", async () => {
+  const pack: api.SharedPack = {
+    instance: "mundo",
+    owner: true,
+    invite: "tris1abc",
+    online: 2,
+    updated: 1_700_000_000,
+    waiting: [],
+    missing: 0,
+    left_out: ["pack.zip"],
+  };
+  const file = { name: "secreto.jar", sha1: "f00" };
+  const withPack = (packs: api.SharedPack[]) => ({
+    ...snapshot,
+    instances: [instance],
+    friends: { ...snapshot.friends, packs },
+  });
+  vi.mocked(api.versions).mockResolvedValue({ versions: [] });
+  vi.mocked(api.shareCode).mockRejectedValue("Falha de conexão.");
+  vi.mocked(api.setFriends).mockResolvedValue();
+  vi.mocked(api.sharePack).mockResolvedValue();
+  vi.mocked(api.approvePack).mockResolvedValue();
+  vi.mocked(api.importCode).mockResolvedValue("mundo");
+  vi.mocked(api.snapshot).mockResolvedValue(withPack([]));
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Configurações" }));
+  fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Grupo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Começar a compartilhar" }));
+  await vi.waitFor(() => expect(api.sharePack).toHaveBeenCalledWith("mundo"));
+  cleanup();
+
+  // Quem criou vê quem está online e o que não pôde ser enviado.
+  vi.mocked(api.snapshot).mockResolvedValue(withPack([pack]));
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  expect(await screen.findByText(/2 participantes online/)).toBeTruthy();
+  expect(screen.getByText(/pack\.zip/)).toBeTruthy();
+  cleanup();
+
+  // Quem participa aprova os mods de fora do Modrinth.
+  vi.mocked(api.snapshot).mockResolvedValue(
+    withPack([{ ...pack, owner: false, left_out: [], waiting: [file] }]),
+  );
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Revisar" }));
+  expect(screen.getByText("secreto.jar")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Aceitar mods" }));
+  expect(api.approvePack).toHaveBeenCalledWith("mundo", ["f00"]);
+  cleanup();
+
+  vi.mocked(api.snapshot).mockResolvedValue(withPack([]));
+  vi.mocked(api.readCode).mockResolvedValue({
+    name: "Vila",
+    minecraft: "1.21.1",
+    loader: "fabric",
+    pack: null,
+    items: [],
+    missing: 0,
+    shared: true,
+    direct: [file],
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nova instância" }));
+  fireEvent.click(screen.getByRole("button", { name: "Usar código" }));
+  fireEvent.change(screen.getByLabelText("Código"), { target: { value: "tris1abc" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Aceitar mods e entrar" }));
+  await vi.waitFor(() =>
+    expect(api.importCode).toHaveBeenCalledWith("tris1abc", expect.any(String), ["f00"]),
+  );
 });
 
 test("mostra os prints e usa um como fundo", async () => {
@@ -611,7 +687,7 @@ test("aceita um pedido e adiciona um amigo pelo código", async () => {
   const received = { ...friend, id: "leo", name: "Leo", bond: "received" as const, world: null };
   vi.mocked(api.snapshot).mockResolvedValue({
     ...snapshot,
-    friends: { enabled: true, code: "tri-meu", friends: [received], hosting: null },
+    friends: { enabled: true, code: "tri-meu", friends: [received], hosting: null, packs: [] },
   });
   vi.mocked(api.addFriend).mockResolvedValue();
   render(<App />);
@@ -627,7 +703,7 @@ test("entra no mundo do amigo só depois de mostrar os mods que vêm dele", asyn
   vi.mocked(api.snapshot).mockResolvedValue({
     ...snapshot,
     can_play: true,
-    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: null },
+    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: null, packs: [] },
   });
   vi.mocked(api.friendEntry).mockResolvedValue({
     world,
@@ -654,7 +730,7 @@ test("entra com a própria instância quando os mods são os mesmos", async () =
     ...snapshot,
     can_play: true,
     instances: [instance],
-    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: null },
+    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: null, packs: [] },
   });
   vi.mocked(api.friendEntry).mockResolvedValue({
     world,
@@ -683,7 +759,7 @@ test("o painel sobre o jogo mostra os amigos e entra no mundo escolhido", async 
     can_play: true,
     instances: [instance, playing],
     status: { outra: "running" },
-    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: "outra" },
+    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: "outra", packs: [] },
   });
   vi.mocked(api.closeOverlay).mockResolvedValue();
   vi.mocked(api.play).mockResolvedValue();

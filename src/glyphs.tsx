@@ -143,6 +143,14 @@ export const commandGlyph = glyph(
 );
 
 export const shareGlyphs = {
+  group: glyph(
+    <>
+      <circle {...soft} cx="12" cy="5.8" r="3" />
+      <circle cx="5.2" cy="17.6" r="3" />
+      <circle cx="18.8" cy="17.6" r="3" />
+      <path d="M10.4 8.4 6.8 15M13.6 8.4l3.6 6.6M8.2 17.6h7.6" />
+    </>,
+  ),
   code: glyph(
     <>
       <rect {...soft} x="2.5" y="7" width="19" height="10" rx="2.2" />

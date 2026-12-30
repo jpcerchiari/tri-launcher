@@ -181,7 +181,7 @@ pub(super) fn scan(game_dir: &Path, folders: &[&str]) -> Result<Vec<LocalFile>> 
 
 /// Arquivos de uma pasta, ou o próprio arquivo, com caminhos relativos ao
 /// jogo. Links simbólicos ficam de fora, porque podem sair da instância.
-fn walk(game_dir: &Path, path: &str, found: &mut Vec<String>) -> Result<()> {
+pub(super) fn walk(game_dir: &Path, path: &str, found: &mut Vec<String>) -> Result<()> {
     let full = game_dir.join(path);
     let Ok(kind) = fs::symlink_metadata(&full).map(|data| data.file_type()) else {
         return Ok(());
@@ -300,6 +300,7 @@ mod tests {
             biome: None,
             performance: None,
             origin: None,
+            follows: false,
             new: false,
         };
         let target = dir.path().join("a.mrpack");

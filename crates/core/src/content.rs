@@ -33,8 +33,10 @@ mod friend;
 mod live;
 pub mod performance;
 mod share;
+mod shared;
 
 pub use code::{Code, Preview};
+pub(crate) use code::{MAX_CODE, sealed, unsealed};
 pub use friend::{Choice, Entry, print_of};
 pub use live::{Outcome, Pending, Queued};
 pub use performance::{Level, Plan};
@@ -334,7 +336,8 @@ impl Content {
         let state = self.state(id)?;
         let target = target(&instance);
         let mut found = Vec::new();
-        if let Some(pack) = &state.pack {
+        // Quem acompanha um modpack compartilhado recebe a versão do dono.
+        if let Some(pack) = state.pack.as_ref().filter(|_| !instance.follows) {
             let newer = self
                 .api
                 .newer(&pack.project, ProjectType::Modpack, None, &pack.version)
@@ -405,7 +408,7 @@ impl Content {
             chosen.push(self.api.version(pick).await?);
         }
         let mut moved = false;
-        if let Some(pack) = &old.pack
+        if let Some(pack) = old.pack.as_ref().filter(|_| !instance.follows)
             && let Some(index) = chosen.iter().position(|v| v.project_id == pack.project)
         {
             let version = chosen.swap_remove(index);

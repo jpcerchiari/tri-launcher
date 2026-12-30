@@ -44,12 +44,21 @@ deve estar em uma pasta com permissão de escrita; nas outras, ele apenas notifi
 
 ## Compartilhar uma instância
 
-Na instância, em Configurações, "Compartilhar" oferece duas formas:
+Na instância, em Configurações, "Compartilhar" oferece três formas:
 
 - **Código:** uma linha com a versão do jogo, o loader e a versão exata de cada mod, resource pack e
   shader do Modrinth. Não expira nem depende de um servidor do launcher. Para usar, selecione "Nova
   instância" e "Usar código".
 - **Arquivo:** um `.mrpack`, que inclui também as configurações e o que não está no Modrinth.
+- **Grupo:** um modpack compartilhado. Cada alteração de quem o criou é instalada automaticamente
+  para os participantes, que entram com um convite em "Usar código" e ainda podem ter mods próprios.
+  Com o jogo aberto, a alteração espera ele fechar.
+
+O modpack compartilhado não tem servidor próprio: as alterações chegam enquanto o criador ou outro
+participante atualizado está com o launcher aberto. A conexão é cifrada e passa por um
+retransmissor público do [iroh](https://www.iroh.computer), então os participantes não veem o IP uns dos
+outros. O retransmissor vê os IPs, mas não o conteúdo. Mods de fora do Modrinth só são instalados com a
+aprovação de cada um. Configurações dos mods não são compartilhadas.
 
 ## Painel sobre o jogo (experimental)
 

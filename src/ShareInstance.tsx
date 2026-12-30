@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { type Instance, type SharedCode, shareCode, shareInstance } from "./api";
+import {
+  type Instance,
+  type SharedCode,
+  type Snapshot,
+  shareCode,
+  shareInstance,
+  sharePack,
+} from "./api";
+import { CopyInvite, onlineLabel, packOf } from "./SharedPack";
 import { shareGlyphs } from "./glyphs";
 import { biomeFor } from "./scene";
 import { Button, Dialog, Segmented } from "./ui";
@@ -134,9 +142,68 @@ function FilePanel({ instance }: { instance: Instance }) {
   );
 }
 
-export function ShareInstance(props: { instance: Instance; onClose: () => void }) {
+/** Um modpack que acompanha as alterações desta instância. */
+function GroupPanel({ instance, data }: { instance: Instance; data: Snapshot }) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const pack = packOf(data, instance.id);
+
+  const start = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await sharePack(instance.id);
+    } catch (e) {
+      setFailure(String(e));
+    }
+    setBusy(false);
+  };
+
+  if (pack) {
+    return (
+      <>
+        <div className="mb-4 grid gap-3 rounded-xl border border-line bg-bg p-4">
+          <code className="truncate text-[13px] text-accent select-text">{pack.invite}</code>
+          <p className="text-xs text-muted">{onlineLabel(pack)}</p>
+        </div>
+        <p className="mb-4 text-[13px] text-muted">
+          Quem recebe o convite o usa em Nova instância, Usar código. É preciso que você ou outro
+          participante esteja com o launcher aberto.
+        </p>
+        <CopyInvite invite={pack.invite} className="h-11 w-full text-[14px]" />
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="mb-3 text-[13px]">
+        Cada alteração feita nesta instância é instalada automaticamente para os participantes. Só
+        você altera o modpack.
+      </p>
+      <p className="mb-4 text-[13px] text-muted">
+        As alterações chegam enquanto você ou outro participante atualizado está com o launcher
+        aberto. A conexão é cifrada e não revela seu endereço IP aos participantes.
+      </p>
+      {failure && (
+        <p role="alert" className="mb-4 text-[13px] text-danger">
+          {failure}
+        </p>
+      )}
+      <Button
+        variant="primary"
+        className="h-11 w-full text-[14px]"
+        disabled={busy}
+        onClick={() => void start()}
+      >
+        {busy ? "Preparando…" : "Começar a compartilhar"}
+      </Button>
+    </>
+  );
+}
+
+export function ShareInstance(props: { instance: Instance; data: Snapshot; onClose: () => void }) {
   const { instance } = props;
-  const [way, setWay] = useState<"code" | "file">("code");
+  const [way, setWay] = useState<"code" | "file" | "group">("code");
   return (
     <Dialog
       title={`Compartilhar ${instance.name}`}
@@ -150,11 +217,14 @@ export function ShareInstance(props: { instance: Instance; onClose: () => void }
           options={[
             { value: "code", label: "Código", icon: shareGlyphs.code },
             { value: "file", label: "Arquivo", icon: shareGlyphs.file },
+            { value: "group", label: "Grupo", icon: shareGlyphs.group },
           ]}
           onChange={setWay}
         />
       </div>
-      {way === "code" ? <CodePanel instance={instance} /> : <FilePanel instance={instance} />}
+      {way === "code" && <CodePanel instance={instance} />}
+      {way === "file" && <FilePanel instance={instance} />}
+      {way === "group" && <GroupPanel instance={instance} data={props.data} />}
       <Button className="mt-2 h-11 w-full" onClick={props.onClose}>
         Fechar
       </Button>

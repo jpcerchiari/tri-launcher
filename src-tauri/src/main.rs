@@ -5,6 +5,7 @@ mod games;
 mod images;
 mod notices;
 mod overlay;
+mod shared;
 mod tray;
 mod updates;
 mod window;
@@ -173,6 +174,9 @@ fn main() {
             commands::share_code,
             commands::read_code,
             commands::import_code,
+            commands::share_pack,
+            commands::leave_pack,
+            commands::approve_pack,
             commands::ping_server,
             commands::list_shots,
             commands::delete_shot,
@@ -264,7 +268,9 @@ fn main() {
             app.manage(updates::Updates::new()?);
             window::show(app.handle())?;
             updates::start(app.handle());
+            app.manage(shared::Shared::default());
             friends::start(app.handle());
+            shared::start(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

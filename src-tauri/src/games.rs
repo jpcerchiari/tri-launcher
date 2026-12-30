@@ -30,7 +30,12 @@ use tokio::{
     sync::oneshot,
 };
 
-use crate::{AppState, commands::text, tray, window};
+use crate::{
+    AppState,
+    commands::text,
+    shared::{self, Shared},
+    tray, window,
+};
 
 const LOG_LINES: usize = 1000;
 /// Tempo para o jogo salvar o mundo antes de ser encerrado à força.
@@ -258,6 +263,9 @@ pub fn reporter(app: &AppHandle, id: &str) -> impl Fn(&'static str, Progress) + 
 
 /// Avisa a interface de que a lista ou o estado dos jogos mudou.
 pub fn changed(app: &AppHandle) {
+    if let Some(shared) = app.try_state::<Shared>() {
+        shared.wake();
+    }
     let _ = app.emit("changed", ());
 }
 
@@ -270,6 +278,7 @@ pub fn play(app: &AppHandle, id: String, join: Option<Join>) {
         let session = session(&state).await?;
         // O launcher pode ter sido encerrado antes do jogo.
         state.apply_pending(&id).await?;
+        shared::catch_up(&app, &id).await;
         let mut instance = state.instances.get(&id)?;
         let installed = prepare(&app, &instance).await?;
         let config = state.config()?;

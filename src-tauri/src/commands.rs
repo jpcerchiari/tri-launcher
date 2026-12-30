@@ -670,6 +670,57 @@ pub async fn import_instance(app: AppHandle, state: State<'_, AppState>) -> Repl
     Ok(Some(instance.id))
 }
 
+#[derive(Serialize)]
+pub struct CodePreview {
+    #[serde(flatten)]
+    preview: Preview,
+    /// É um convite, e a instância vai acompanhar as mudanças.
+    shared: bool,
+    /// Mods de fora do Modrinth, que viriam dos participantes.
+    direct: Vec<friends::SharedFile>,
+}
+
+/// Compartilha a instância, e cada mudança nela vai para quem participar.
+#[tauri::command]
+pub async fn share_pack(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<()> {
+    if state.instances.get(&id).map_err(text)?.follows {
+        return Err("Só quem criou o modpack compartilhado pode alterá-lo.".into());
+    }
+    state.friends.share(&id).await.map_err(text)?;
+    let shared = state.content.publish(&state.friends, &id).await;
+    if shared.is_err() {
+        state.friends.leave(&id).map_err(text)?;
+    }
+    games::changed(&app);
+    shared.map(drop).map_err(text)
+}
+
+/// Sai do modpack ou, para quem o criou, o encerra. A instância continua.
+#[tauri::command]
+pub async fn leave_pack(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<()> {
+    if state.instances.get(&id).map_err(text)?.follows {
+        let _reservation = reserve(&app, &id)?;
+        let direct = state.friends.pack_files(&id);
+        state.content.release(&id, &direct).await.map_err(text)?;
+    }
+    state.friends.leave(&id).map_err(text)?;
+    games::changed(&app);
+    Ok(())
+}
+
+/// Aceita mods de fora do Modrinth, pelo SHA-1 dos que a pessoa viu.
+#[tauri::command]
+pub fn approve_pack(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    hashes: Vec<String>,
+) -> Reply<()> {
+    state.friends.approve(&id, &hashes).map_err(text)?;
+    games::changed(&app);
+    Ok(())
+}
+
 /// Descreve a instância em um código de uma linha.
 #[tauri::command]
 pub async fn share_code(state: State<'_, AppState>, id: String) -> Reply<Code> {
@@ -677,8 +728,19 @@ pub async fn share_code(state: State<'_, AppState>, id: String) -> Reply<Code> {
 }
 
 #[tauri::command]
-pub async fn read_code(state: State<'_, AppState>, code: String) -> Reply<Preview> {
-    state.content.read_code(&code).await.map_err(text)
+pub async fn read_code(state: State<'_, AppState>, code: String) -> Reply<CodePreview> {
+    let invited = match friends::is_invite(&code) {
+        true => Some(state.friends.open_invite(&code).await.map_err(text)?),
+        false => None,
+    };
+    let manifest = invited.map(|invited| invited.manifest);
+    let code = manifest.as_ref().map_or(&code, |one| &one.code);
+    let preview = state.content.read_code(code).await.map_err(text)?;
+    Ok(CodePreview {
+        preview,
+        shared: manifest.is_some(),
+        direct: manifest.map(|one| one.files).unwrap_or_default(),
+    })
 }
 
 #[tauri::command]
@@ -687,32 +749,59 @@ pub async fn import_code(
     state: State<'_, AppState>,
     code: String,
     biome: String,
+    approved: Vec<String>,
 ) -> Reply<String> {
     let config = state.config().map_err(text)?;
     let send = games::reporter(&app, IMPORT);
-    let mut instance = state
-        .content
-        .import_code(&code, &config, &|p| send("content", p))
-        .await
-        .map_err(text)?;
+    let report = |progress| send("content", progress);
+    let mut instance = if friends::is_invite(&code) {
+        let invited = state.friends.open_invite(&code).await.map_err(text)?;
+        state
+            .content
+            .join_shared(&state.friends, invited, &approved, &config, &report)
+            .await
+    } else {
+        state.content.import_code(&code, &config, &report).await
+    }
+    .map_err(text)?;
     instance.biome = Some(biome);
     state.instances.save(&instance).map_err(text)?;
     games::changed(&app);
     Ok(instance.id)
 }
 
-#[tauri::command(async)]
-pub fn duplicate_instance(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<String> {
+#[tauri::command]
+pub async fn duplicate_instance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Reply<String> {
     let _reservation = reserve(&app, &id)?;
-    let copy = state.instances.duplicate(&id).map_err(text)?;
+    let (instances, original) = (state.instances.clone(), id.clone());
+    let copy = tauri::async_runtime::spawn_blocking(move || instances.duplicate(&original))
+        .await
+        .map_err(text)?
+        .map_err(text)?;
+    if copy.follows {
+        // A cópia não recebe as mudanças do modpack compartilhado.
+        let direct = state.friends.pack_files(&id);
+        let released = state.content.release(&copy.id, &direct).await;
+        released.map_err(text)?;
+    }
     games::changed(&app);
     Ok(copy.id)
 }
 
-#[tauri::command(async)]
-pub fn delete_instance(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<()> {
+#[tauri::command]
+pub async fn delete_instance(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<()> {
     let _reservation = reserve(&app, &id)?;
-    state.instances.delete(&id).map_err(text)?;
+    let (instances, deleted) = (state.instances.clone(), id.clone());
+    tauri::async_runtime::spawn_blocking(move || instances.delete(&deleted))
+        .await
+        .map_err(text)?
+        .map_err(text)?;
+    // Uma instância futura com o mesmo nome não herda o modpack.
+    state.friends.leave(&id).map_err(text)?;
     games::changed(&app);
     Ok(())
 }

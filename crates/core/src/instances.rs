@@ -59,6 +59,9 @@ pub struct Instance {
     /// De qual instância de um amigo os mods foram copiados.
     #[serde(default)]
     pub origin: Option<Origin>,
+    /// Acompanha um modpack compartilhado por outra pessoa.
+    #[serde(default)]
+    pub follows: bool,
     /// A config universal ainda será aplicada, na primeira abertura.
     #[serde(default)]
     pub new: bool,
@@ -133,6 +136,7 @@ impl Instances {
             biome: None,
             performance: None,
             origin: None,
+            follows: false,
             new: true,
         };
         self.save(&instance)?;

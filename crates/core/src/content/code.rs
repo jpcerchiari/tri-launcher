@@ -3,7 +3,10 @@
 //! O código só aponta para o Modrinth: diz o jogo, o loader e a versão exata
 //! de cada item, ou o modpack e o que foi posto além dele.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 use base64::{
     Engine,
@@ -15,7 +18,7 @@ use sha1::{Digest, Sha1};
 
 use super::{
     Content, Item, Pack, Report, State, item, read_overrides,
-    share::{CONTENT, scan},
+    share::{CONTENT, LocalFile, scan},
 };
 use crate::{
     Error, Result,
@@ -24,12 +27,12 @@ use crate::{
     install::blocking,
     instances::Instance,
     loaders::{Kind, Loader},
-    modrinth::{Details, ProjectType, ProjectVersion},
+    modrinth::{Details, ProjectType, ProjectVersion, Target},
 };
 
 /// Começo de todo código. O número muda se o formato mudar.
 const PREFIX: &str = "tri1";
-const MAX_CODE: usize = 64 * 1024;
+pub const MAX_CODE: usize = 64 * 1024;
 const MAX_NAME: usize = 80;
 /// Identificadores do Modrinth: 8 caracteres, que cabem em 6 bytes.
 const ID_CHARS: usize = 8;
@@ -107,9 +110,28 @@ struct Loaded {
     projects: HashMap<String, Details>,
 }
 
+/// O conteúdo de um código, já baixado.
+pub(super) struct Ready {
+    pub name: String,
+    pub target: Target,
+    pub state: State,
+    /// Modpack de onde tirar os arquivos soltos.
+    pub archive: Option<PathBuf>,
+}
+
 impl Content {
     /// Descreve a instância em uma linha.
     pub async fn share_code(&self, id: &str) -> Result<Code> {
+        let (code, left_out) = self.describe(id).await?;
+        let name = |file: LocalFile| file.path.rsplit('/').next().unwrap_or_default().to_owned();
+        Ok(Code {
+            left_out: left_out.into_iter().map(name).collect(),
+            ..code
+        })
+    }
+
+    /// O código da instância e os arquivos que não couberam nele.
+    pub(super) async fn describe(&self, id: &str) -> Result<(Code, Vec<LocalFile>)> {
         let instance = self.instances.get(id)?;
         let state = self.state(id)?;
         let dir = self.instances.game_dir(id)?;
@@ -118,7 +140,8 @@ impl Content {
             .items
             .into_iter()
             // Sem o modpack, quem importa não teria de onde tirá-los.
-            .filter(|item| item.from_pack && state.pack.is_some())
+            // Os de um modpack compartilhado têm projeto e vão no código.
+            .filter(|item| item.from_pack && item.project.is_none() && state.pack.is_some())
             .map(|item| (item.path, item.sha1))
             .collect();
         if let Some(pack) = &state.pack {
@@ -126,22 +149,22 @@ impl Content {
         }
         let files: Vec<_> = files
             .into_iter()
-            .map(|file| (file.path, file.sha1))
-            .filter(|file| !from_pack.contains(file))
+            .filter(|file| !from_pack.contains(&(file.path.clone(), file.sha1.clone())))
             .collect();
-        let hashes: Vec<String> = files.iter().map(|(_, sha1)| sha1.clone()).collect();
+        let hashes: Vec<String> = files.iter().map(|file| file.sha1.clone()).collect();
         let known = self.api.versions_of(&hashes).await?;
 
         let (mut items, mut left_out) = (Vec::new(), Vec::new());
-        for (path, sha1) in files {
+        for file in files {
             // Quem importa baixa o arquivo principal da versão.
-            let version = known.get(&sha1).filter(|version| {
+            let version = known.get(&file.sha1).filter(|version| {
                 let main = version.file();
-                pack_id(&version.id).is_some() && main.is_ok_and(|file| file.hashes.sha1 == sha1)
+                pack_id(&version.id).is_some()
+                    && main.is_ok_and(|main| main.hashes.sha1 == file.sha1)
             });
             match version {
-                Some(version) => items.push((kind_of(&path), version.id.clone())),
-                None => left_out.push(path.rsplit('/').next().unwrap_or(&path).to_owned()),
+                Some(version) => items.push((kind_of(&file.path), version.id.clone())),
+                None => left_out.push(file),
             }
         }
         let same_name = |pack: &Pack| pack.title == instance.name;
@@ -159,12 +182,13 @@ impl Content {
             },
             items,
         };
-        Ok(Code {
+        let code = Code {
             code: encode(&recipe)?,
             pack: state.pack.map(|pack| pack.title),
             items: recipe.items.len(),
-            left_out,
-        })
+            left_out: Vec::new(),
+        };
+        Ok((code, left_out))
     }
 
     /// Conteúdo que o modpack traz dentro do próprio arquivo.
@@ -240,6 +264,19 @@ impl Content {
         config: &GameConfig,
         report: Report<'_>,
     ) -> Result<Instance> {
+        let ready = self.assemble(code, report).await?;
+        let instance = self.instances.create(
+            &ready.name,
+            &ready.target.minecraft,
+            ready.target.loader,
+            config,
+        )?;
+        self.fill(&instance, ready.state, ready.archive).await?;
+        self.instances.get(&instance.id)
+    }
+
+    /// Baixa tudo o que o código descreve, sem mexer em nenhuma instância.
+    pub(super) async fn assemble(&self, code: &str, report: Report<'_>) -> Result<Ready> {
         let loaded = self.load_code(code).await?;
         let name = loaded.name();
         let mut state = State::default();
@@ -252,7 +289,6 @@ impl Content {
             jobs.push(self.job(version)?);
             state.items.push(item(*kind, title.clone(), version)?);
         }
-        // Tudo é baixado antes, para uma falha não deixar instância pela metade.
         let mut archive = None;
         let (minecraft, loader) = match (loaded.recipe.base, loaded.pack) {
             (Base::Game { minecraft, loader }, _) => (minecraft, loader),
@@ -273,9 +309,12 @@ impl Content {
         state
             .items
             .retain(|one: &Item| seen.insert(one.path.clone()));
-        let instance = self.instances.create(&name, &minecraft, loader, config)?;
-        self.fill(&instance, state, archive).await?;
-        self.instances.get(&instance.id)
+        Ok(Ready {
+            name,
+            target: Target { minecraft, loader },
+            state,
+            archive,
+        })
     }
 
     async fn load_code(&self, code: &str) -> Result<Loaded> {
@@ -384,6 +423,24 @@ fn check_of(bytes: &[u8]) -> [u8; CHECK_BYTES] {
     std::array::from_fn(|index| digest[index])
 }
 
+/// Transforma os bytes em um texto de uma linha que denuncia cópias incompletas.
+pub(crate) fn sealed(prefix: &str, mut bytes: Vec<u8>) -> String {
+    let check = check_of(&bytes);
+    bytes.extend(check);
+    format!("{prefix}{}", text_engine().encode(bytes))
+}
+
+pub(crate) fn unsealed(prefix: &str, code: &str) -> Option<Vec<u8>> {
+    if code.len() > MAX_CODE {
+        return None;
+    }
+    // Quem envia pode ter quebrado a linha.
+    let code: String = code.split_whitespace().collect();
+    let mut bytes = text_engine().decode(code.strip_prefix(prefix)?).ok()?;
+    let check = bytes.split_off(bytes.len().checked_sub(CHECK_BYTES)?);
+    (check == check_of(&bytes)).then_some(bytes)
+}
+
 /// Um byte com o loader e se há modpack, a base, o nome, as três listas e a
 /// verificação. A lista de mods vai até o fim e não precisa de tamanho.
 fn encode(recipe: &Recipe) -> Result<String> {
@@ -421,9 +478,7 @@ fn encode(recipe: &Recipe) -> Result<String> {
             out.extend(pack_id(id).ok_or(INVALID)?);
         }
     }
-    let check = check_of(&out);
-    out.extend(check);
-    Ok(format!("{PREFIX}{}", text_engine().encode(out)))
+    Ok(sealed(PREFIX, out))
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -461,26 +516,16 @@ impl<'a> Reader<'a> {
 }
 
 fn decode(code: &str) -> Result<Recipe> {
-    if code.len() > MAX_CODE {
-        return Err(INVALID);
-    }
-    // Quem envia pode ter quebrado a linha.
-    let code: String = code.split_whitespace().collect();
-    let Some(body) = code.strip_prefix(PREFIX) else {
-        let newer = code.starts_with("tri") && code[3..].starts_with(|c: char| c.is_ascii_digit());
+    let Some(bytes) = unsealed(PREFIX, code) else {
+        let version = code.trim_start().strip_prefix("tri").unwrap_or_default();
+        let newer = version.starts_with(|c: char| c.is_ascii_digit() && c != '1');
         return Err(if newer {
             Error::ShareCode("este código requer uma versão mais nova do launcher")
         } else {
             INVALID
         });
     };
-    let bytes = text_engine().decode(body).map_err(|_| INVALID)?;
-    let end = bytes.len().checked_sub(CHECK_BYTES).ok_or(INVALID)?;
-    let (data, check) = bytes.split_at(end);
-    if check != check_of(data) {
-        return Err(INVALID);
-    }
-    let mut data = Reader(data);
+    let mut data = Reader(&bytes);
     let base = match data.byte()? {
         WITH_PACK => Base::Pack(data.id()?),
         number => {

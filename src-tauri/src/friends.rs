@@ -72,7 +72,7 @@ fn handle(app: &AppHandle, event: Event) {
         _ => name,
     };
     let (message, detail) = match event {
-        Event::Changed => return,
+        Event::Changed | Event::Pack => return,
         Event::Request(name) => (
             format!("{} enviou um pedido de amizade", who(name)),
             "Responda no painel ou no launcher",

@@ -19,6 +19,7 @@ use std::{
 use futures_util::future::join_all;
 use iroh::{
     Endpoint, EndpointId, SecretKey,
+    address_lookup::AddrFilter,
     endpoint::{Builder, Connection, Incoming, RecvStream, SendStream, presets},
     tls::CaTlsConfig,
 };
@@ -34,9 +35,15 @@ use tokio::{
 
 use crate::{Error, Result, error::IoContext, files, loaders::Loader};
 
+mod packs;
+
+pub(crate) use packs::digest;
+pub use packs::{Due, Invited, Manifest, PackView, is_invite};
+use packs::{Packs, Signed};
+
 const ALPN: &[u8] = b"tri-launcher/friends/1";
 const PREFIX: &str = "tri-";
-const REPLY: Duration = Duration::from_secs(12);
+const REPLY: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 12 });
 /// Sem notícias por este tempo, o amigo aparece como offline.
 const FRESH: Duration = Duration::from_secs(80);
 const MAX_MESSAGE: usize = 1 << 20;
@@ -105,7 +112,7 @@ pub struct SharedFile {
 
 impl SharedFile {
     /// Só mods, sem pastas nem nomes que escapem da instância.
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         let plain = |c: char| !c.is_control() && c != '/' && c != '\\';
         self.name.len() <= 200
             && self.name.ends_with(".jar")
@@ -181,6 +188,7 @@ pub struct View {
     pub friends: Vec<Friend>,
     /// Instância cujo mundo está aberto para os amigos.
     pub hosting: Option<String>,
+    pub packs: Vec<PackView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,15 +200,45 @@ pub enum Event {
     Opened(String),
     /// Um amigo está entrando no mundo aberto aqui.
     Joined(String),
+    /// Chegou uma versão nova de um modpack compartilhado.
+    Pack,
 }
 
 #[derive(Serialize, Deserialize)]
 enum Ask {
-    Hello { card: Card, world: Option<World> },
+    Hello {
+        card: Card,
+        world: Option<World>,
+    },
     Remove,
     Files,
     File(String),
     Join,
+    /// Pergunta por uma versão mais nova do modpack.
+    Pack {
+        pack: String,
+        revision: u64,
+        /// Outros participantes que estão online.
+        peers: Vec<String>,
+    },
+    /// Entrega uma versão mais nova.
+    Offer {
+        pack: String,
+        signed: Signed,
+    },
+    PackFile {
+        pack: String,
+        sha1: String,
+    },
+}
+
+impl Ask {
+    fn is_pack(&self) -> bool {
+        matches!(
+            self,
+            Self::Pack { .. } | Self::Offer { .. } | Self::PackFile { .. }
+        )
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -211,6 +249,12 @@ enum Answer {
     },
     Pending,
     Files(Vec<SharedFile>),
+    Pack {
+        revision: u64,
+        /// Só quando é mais nova que a de quem perguntou.
+        signed: Option<Signed>,
+        peers: Vec<String>,
+    },
     /// Os bytes vêm em seguida.
     Ready,
     Refused,
@@ -225,11 +269,16 @@ struct Inner {
     me: Me,
     notify: Notify,
     network: Network,
+    /// Para os modpacks compartilhados, sem revelar o IP.
+    hidden: Network,
     saved: Mutex<Saved>,
     seen: Mutex<HashMap<String, Seen>>,
     hosted: Mutex<Option<Hosted>>,
+    packs: Mutex<Packs>,
     active: tokio::sync::Mutex<Option<JoinHandle<()>>>,
     endpoint: Mutex<Option<Endpoint>>,
+    packs_active: tokio::sync::Mutex<Option<JoinHandle<()>>>,
+    packs_endpoint: Mutex<Option<Endpoint>>,
 }
 
 #[derive(Clone)]
@@ -255,23 +304,47 @@ fn public_network() -> Builder {
         .proxy_from_env()
 }
 
+/// Só pelo retransmissor: quem está do outro lado nunca vê o IP.
+fn hidden_network() -> Builder {
+    public_network()
+        .clear_ip_transports()
+        .addr_filter(AddrFilter::relay_only())
+}
+
 impl Friends {
     pub fn new(path: PathBuf, me: Me, notify: Notify) -> Result<Self> {
-        Self::with(path, me, notify, Box::new(public_network))
+        Self::with(
+            path,
+            me,
+            notify,
+            Box::new(public_network),
+            Box::new(hidden_network),
+        )
     }
 
-    fn with(path: PathBuf, me: Me, notify: Notify, network: Network) -> Result<Self> {
+    fn with(
+        path: PathBuf,
+        me: Me,
+        notify: Notify,
+        network: Network,
+        hidden: Network,
+    ) -> Result<Self> {
         let saved = files::read_or_default(&path)?;
+        let packs = Packs::new(files::read_or_default(&path.with_file_name("packs.json"))?);
         Ok(Self(Arc::new(Inner {
             path,
             me,
             notify,
             network,
+            hidden,
             saved: Mutex::new(saved),
             seen: Mutex::default(),
             hosted: Mutex::default(),
+            packs: Mutex::new(packs),
             active: tokio::sync::Mutex::default(),
             endpoint: Mutex::default(),
+            packs_active: tokio::sync::Mutex::default(),
+            packs_endpoint: Mutex::default(),
         })))
     }
 
@@ -280,6 +353,7 @@ impl Friends {
     }
 
     pub fn view(&self) -> View {
+        let packs = self.packs();
         let saved = self.saved();
         let seen = self.0.seen.lock().unwrap();
         let hosted = self.0.hosted.lock().unwrap();
@@ -304,6 +378,7 @@ impl Friends {
                 })
                 .collect(),
             hosting: hosted.as_ref().map(|hosted| hosted.world.id.clone()),
+            packs,
         }
     }
 
@@ -345,7 +420,9 @@ impl Friends {
             .map_err(|_| Error::Friends("não foi possível iniciar a conexão com os amigos"))?;
         *self.0.endpoint.lock().unwrap() = Some(endpoint.clone());
         let friends = self.clone();
-        *active = Some(tokio::spawn(async move { friends.serve(endpoint).await }));
+        *active = Some(tokio::spawn(
+            async move { friends.serve(endpoint, false).await },
+        ));
         Ok(())
     }
 
@@ -476,35 +553,11 @@ impl Friends {
 
     /// Recebe um mod do amigo e confere o conteúdo.
     pub async fn receive(&self, id: &str, file: &SharedFile, target: &Path) -> Result<()> {
-        let (answer, mut stream) = self.ask(id, &Ask::File(file.sha1.clone())).await?;
+        let (answer, stream) = self.ask(id, &Ask::File(file.sha1.clone())).await?;
         if !matches!(answer, Answer::Ready) {
             return Err(CLOSED);
         }
-        let dir = target.parent().unwrap_or(Path::new("."));
-        fs::create_dir_all(dir).at(dir)?;
-        let temporary = target.with_extension("friend.tmp");
-        let mut output = fs::File::create(&temporary).at(&temporary)?;
-        let receive = async {
-            let mut hash = Sha1::new();
-            let mut left = file.size;
-            let mut buffer = vec![0; 64 << 10];
-            while left > 0 {
-                let read = timeout(REPLY, stream.recv.read(&mut buffer)).await;
-                let Ok(Ok(Some(read))) = read else {
-                    return Err(OFFLINE);
-                };
-                left = left.checked_sub(read as u64).ok_or(Error::TooBig)?;
-                hash.update(&buffer[..read]);
-                output.write_all(&buffer[..read]).at(&temporary)?;
-            }
-            if hex(&hash.finalize()) != file.sha1.to_lowercase() {
-                return Err(Error::Friends("um mod chegou corrompido"));
-            }
-            fs::rename(&temporary, target).at(target)
-        };
-        receive.await.inspect_err(|_| {
-            let _ = fs::remove_file(&temporary);
-        })
+        store(stream, file, target).await
     }
 
     /// Abre uma porta neste computador que leva ao mundo do amigo.
@@ -549,9 +602,7 @@ impl Friends {
     fn change<T>(&self, change: impl FnOnce(&mut Saved) -> T) -> Result<T> {
         let mut saved = self.saved();
         let result = change(&mut saved);
-        files::write_json(&self.0.path, &*saved)?;
-        // A chave é a identidade da pessoa.
-        fs::set_permissions(&self.0.path, fs::Permissions::from_mode(0o600)).at(&self.0.path)?;
+        save(&self.0.path, &*saved)?;
         Ok(result)
     }
 
@@ -629,8 +680,13 @@ impl Friends {
 
     /// Faz um pedido em uma conexão nova.
     async fn ask(&self, id: &str, ask: &Ask) -> Result<(Answer, Stream)> {
-        let endpoint = self.0.endpoint.lock().unwrap().clone();
-        let endpoint = endpoint.ok_or(Error::Friends("a conexão com os amigos está desativada"))?;
+        let endpoint = if ask.is_pack() {
+            let endpoint = self.0.packs_endpoint.lock().unwrap().clone();
+            endpoint.ok_or(OFFLINE)?
+        } else {
+            let endpoint = self.0.endpoint.lock().unwrap().clone();
+            endpoint.ok_or(Error::Friends("a conexão com os amigos está desativada"))?
+        };
         let id: EndpointId = id.parse().map_err(|_| OFFLINE)?;
         let work = async {
             let connection = endpoint.connect(id, ALPN).await.ok()?;
@@ -649,7 +705,7 @@ impl Friends {
         timeout(REPLY, work).await.ok().flatten().ok_or(OFFLINE)
     }
 
-    async fn serve(&self, endpoint: Endpoint) {
+    async fn serve(&self, endpoint: Endpoint, packs: bool) {
         let limit = Arc::new(Semaphore::new(MAX_CONNECTIONS));
         let mut open = JoinSet::new();
         while let Some(incoming) = endpoint.accept().await {
@@ -661,17 +717,27 @@ impl Friends {
             let friends = self.clone();
             open.spawn(async move {
                 let _permit = permit;
-                friends.attend(incoming).await;
+                friends.attend(incoming, packs).await;
             });
         }
     }
 
     /// Atende um pedido por conexão.
-    async fn attend(&self, incoming: Incoming) -> Option<()> {
+    async fn attend(&self, incoming: Incoming, packs: bool) -> Option<()> {
         let connection = timeout(REPLY, incoming).await.ok()?.ok()?;
         let id = connection.remote_id().to_string();
         let (mut send, mut recv) = timeout(REPLY, connection.accept_bi()).await.ok()?.ok()?;
-        let ask = timeout(REPLY, read(&mut recv)).await.ok()??;
+        let ask: Ask = timeout(REPLY, read(&mut recv)).await.ok()??;
+        // Cada identidade só atende os seus pedidos, para não serem ligadas.
+        if packs || ask.is_pack() {
+            if packs && ask.is_pack() {
+                self.attend_pack(&id, ask, &mut send).await?;
+            } else {
+                write(&mut send, &Answer::Refused).await?;
+            }
+            finish(&mut send).await;
+            return Some(());
+        }
         let friend = {
             let mut saved = self.saved();
             saved.find(&id).is_some_and(|one| one.bond == Bond::Friend)
@@ -706,14 +772,7 @@ impl Friends {
                     let mut files = hosted.files.iter();
                     Some(files.find(|(file, _)| file.sha1 == sha1)?.1.clone())
                 });
-                match path.map(tokio::fs::File::open) {
-                    Some(open) => {
-                        let mut file = open.await.ok()?;
-                        write(&mut send, &Answer::Ready).await?;
-                        tokio::io::copy(&mut file, &mut send).await.ok()?;
-                    }
-                    None => write(&mut send, &Answer::Refused).await?,
-                }
+                send_file(path, &mut send).await?;
             }
             Ask::Join if friend => {
                 let port = self.0.hosted.lock().unwrap().as_ref().map(|one| one.port);
@@ -732,7 +791,7 @@ impl Friends {
                     None => write(&mut send, &Answer::Refused).await?,
                 }
             }
-            Ask::Files | Ask::File(_) | Ask::Join => write(&mut send, &Answer::Refused).await?,
+            _ => write(&mut send, &Answer::Refused).await?,
         }
         finish(&mut send).await;
         Some(())
@@ -804,6 +863,55 @@ async fn pipe(mut game: TcpStream, send: SendStream, recv: RecvStream) {
     let _ = tokio::io::copy_bidirectional(&mut game, &mut remote).await;
     let (_, mut send) = remote.into_inner();
     finish(&mut send).await;
+}
+
+/// Guarda um arquivo que está chegando, depois de conferir o conteúdo.
+async fn store(mut stream: Stream, file: &SharedFile, target: &Path) -> Result<()> {
+    let dir = target.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(dir).at(dir)?;
+    let temporary = target.with_extension("friend.tmp");
+    let mut output = fs::File::create(&temporary).at(&temporary)?;
+    let receive = async {
+        let mut hash = Sha1::new();
+        let mut left = file.size;
+        let mut buffer = vec![0; 64 << 10];
+        while left > 0 {
+            let read = timeout(REPLY, stream.recv.read(&mut buffer)).await;
+            let Ok(Ok(Some(read))) = read else {
+                return Err(OFFLINE);
+            };
+            left = left.checked_sub(read as u64).ok_or(Error::TooBig)?;
+            hash.update(&buffer[..read]);
+            output.write_all(&buffer[..read]).at(&temporary)?;
+        }
+        if hex(&hash.finalize()) != file.sha1.to_lowercase() {
+            return Err(Error::Friends("um mod chegou corrompido"));
+        }
+        fs::rename(&temporary, target).at(target)
+    };
+    receive.await.inspect_err(|_| {
+        let _ = fs::remove_file(&temporary);
+    })
+}
+
+/// Envia um arquivo, ou recusa se ele não existir.
+async fn send_file(path: Option<PathBuf>, send: &mut SendStream) -> Option<()> {
+    let file = match path {
+        Some(path) => tokio::fs::File::open(path).await.ok(),
+        None => None,
+    };
+    let Some(mut file) = file else {
+        return write(send, &Answer::Refused).await;
+    };
+    write(send, &Answer::Ready).await?;
+    tokio::io::copy(&mut file, send).await.ok()?;
+    Some(())
+}
+
+/// Grava só para o próprio usuário: aqui ficam a chave dele e os convites.
+fn save(path: &Path, value: &impl Serialize) -> Result<()> {
+    files::write_json(path, value)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).at(path)
 }
 
 /// Espera o outro lado receber o que falta, sem esperar para sempre.
@@ -888,17 +996,25 @@ mod tests {
     use iroh::{RelayMode, address_lookup::memory::MemoryLookup};
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-    struct Person {
-        friends: Friends,
+    fn network(lookup: &MemoryLookup) -> Network {
+        let addresses = lookup.clone();
+        Box::new(move || {
+            Endpoint::builder(presets::Minimal)
+                .relay_mode(RelayMode::Disabled)
+                .address_lookup(addresses.clone())
+        })
+    }
+
+    pub(super) struct Person {
+        pub friends: Friends,
         events: UnboundedReceiver<Event>,
-        dir: tempfile::TempDir,
+        pub dir: tempfile::TempDir,
     }
 
     impl Person {
-        async fn new(name: &'static str, lookup: &MemoryLookup) -> Self {
+        pub async fn new(name: &'static str, lookup: &MemoryLookup) -> Self {
             let dir = tempfile::tempdir().unwrap();
             let (send, events) = unbounded_channel();
-            let addresses = lookup.clone();
             let friends = Friends::with(
                 dir.path().join("friends.json"),
                 Box::new(move || Card {
@@ -906,33 +1022,50 @@ mod tests {
                     uuid: None,
                 }),
                 Box::new(move |event| drop(send.send(event))),
-                Box::new(move || {
-                    Endpoint::builder(presets::Minimal)
-                        .relay_mode(RelayMode::Disabled)
-                        .address_lookup(addresses.clone())
-                }),
+                network(lookup),
+                network(lookup),
             )
             .unwrap();
             friends.enable().await.unwrap();
-            let endpoint = friends.0.endpoint.lock().unwrap().clone().unwrap();
-            lookup.add_endpoint_info(endpoint.addr());
-            Self {
+            friends.open_packs().await.unwrap();
+            let person = Self {
                 friends,
                 events,
                 dir,
+            };
+            person.show(lookup);
+            person
+        }
+
+        fn show(&self, lookup: &MemoryLookup) {
+            for endpoint in [&self.friends.0.endpoint, &self.friends.0.packs_endpoint] {
+                let endpoint = endpoint.lock().unwrap().clone().unwrap();
+                lookup.set_endpoint_info(endpoint.addr());
             }
+        }
+
+        pub async fn leave_network(&self) {
+            self.friends.stop().await;
+            self.friends.close_packs().await;
+        }
+
+        /// Volta a ficar online depois de `leave_network`.
+        pub async fn restart(&self, lookup: &MemoryLookup) {
+            self.friends.start().await.unwrap();
+            self.friends.open_packs().await.unwrap();
+            self.show(lookup);
         }
 
         fn code(&self) -> String {
             self.friends.view().code.unwrap()
         }
 
-        fn bonds(&self) -> Vec<(String, Bond, bool)> {
+        pub fn bonds(&self) -> Vec<(String, Bond, bool)> {
             let friends = self.friends.view().friends.into_iter();
             friends.map(|f| (f.name, f.bond, f.online)).collect()
         }
 
-        fn events(&mut self) -> Vec<Event> {
+        pub fn events(&mut self) -> Vec<Event> {
             std::iter::from_fn(|| self.events.try_recv().ok())
                 .filter(|event| *event != Event::Changed)
                 .collect()

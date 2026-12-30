@@ -140,6 +140,28 @@ export interface Friend {
   world: FriendWorld | null;
 }
 
+export interface DirectFile {
+  name: string;
+  sha1: string;
+}
+
+/** O modpack compartilhado de uma instância. */
+export interface SharedPack {
+  instance: string;
+  /** Criado neste computador. */
+  owner: boolean;
+  invite: string;
+  online: number;
+  /** Última alteração, em segundos. */
+  updated: number | null;
+  /** Mods de fora do Modrinth que esperam aprovação. */
+  waiting: DirectFile[];
+  /** Aprovados, mas sem ninguém online para enviá-los. */
+  missing: number;
+  /** Arquivos que não podem ser compartilhados. */
+  left_out: string[];
+}
+
 export interface FriendsView {
   enabled: boolean;
   /** O código que se passa aos amigos. */
@@ -147,6 +169,7 @@ export interface FriendsView {
   friends: Friend[];
   /** Instância cujo mundo está aberto para os amigos. */
   hosting: string | null;
+  packs: SharedPack[];
 }
 
 /** Com o que dá para entrar no mundo de um amigo. */
@@ -385,11 +408,19 @@ export interface CodePreview {
   items: CodeItem[];
   /** Itens que saíram do Modrinth. */
   missing: number;
+  /** É um convite para um modpack compartilhado. */
+  shared: boolean;
+  direct: DirectFile[];
 }
 export const shareCode = (id: string) => invoke<SharedCode>("share_code", { id });
 export const readCode = (code: string) => invoke<CodePreview>("read_code", { code });
-export const importCode = (code: string, biome: string) =>
-  invoke<string>("import_code", { code, biome });
+/** `approved` são os SHA-1 dos mods de fora do Modrinth que a pessoa viu. */
+export const importCode = (code: string, biome: string, approved: string[]) =>
+  invoke<string>("import_code", { code, biome, approved });
+export const sharePack = (id: string) => invoke<void>("share_pack", { id });
+export const leavePack = (id: string) => invoke<void>("leave_pack", { id });
+export const approvePack = (id: string, hashes: string[]) =>
+  invoke<void>("approve_pack", { id, hashes });
 export const importInstance = () => invoke<string | null>("import_instance");
 export const installPack = (project: string, title: string) =>
   invoke<string>("install_pack", { project, title });
