@@ -160,13 +160,13 @@ export function Explore(props: {
 
   const load = (offset: number) => {
     const mine = ++request.current;
+    setFailure(null);
     search(query, kind, target, category, offset).then(
       (page) => {
         // Uma busca mais nova pode ter terminado antes.
         if (mine !== request.current) return;
         setHits((old) => (offset && old ? [...old, ...page.hits] : page.hits));
         setTotal(page.total_hits);
-        setFailure(null);
       },
       (e) => mine === request.current && setFailure(String(e)),
     );
@@ -297,9 +297,12 @@ export function Explore(props: {
             )}
           </div>
           {failure && (
-            <p role="alert" className="mb-4 text-[13px] text-danger">
-              A busca falhou: {failure}
-            </p>
+            <div className="mb-4 flex items-center gap-4">
+              <p role="alert" className="text-[13px] text-danger">
+                A busca falhou: {failure}
+              </p>
+              <Button onClick={() => load(0)}>Tentar novamente</Button>
+            </div>
           )}
           {hits?.length === 0 && (
             <p className="py-12 text-center text-sm text-muted">Nada encontrado.</p>

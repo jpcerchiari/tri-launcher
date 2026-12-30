@@ -6,7 +6,7 @@ use std::{
 };
 
 use reqwest::{
-    Method, RequestBuilder, StatusCode,
+    Method, RequestBuilder, Response, StatusCode,
     multipart::{Form, Part},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -154,7 +154,7 @@ impl Accounts {
                 Err(Error::LoginRefused(reason)) if reason == "expired_token" => {
                     return Err(Error::LoginExpired);
                 }
-                Err(Error::Http(e)) if e.is_connect() || e.is_timeout() => {}
+                Err(Error::Http(_)) => {}
                 other => break other?,
             }
         };
@@ -196,8 +196,9 @@ impl Accounts {
                     account = fresh;
                     tokens = new_tokens;
                 }
-                // Sem internet, o token antigo ainda abre mundos locais.
-                Err(Error::Http(e)) if e.is_connect() || e.is_timeout() => {}
+                // Sem internet ou com o serviço fora do ar, o token antigo
+                // ainda abre mundos locais.
+                Err(Error::Http(_) | Error::Json { .. }) => {}
                 Err(e) => return Err(e),
             }
         }
@@ -298,6 +299,7 @@ impl Accounts {
             .form(&form)
             .send()
             .await?;
+        let response = available(response)?;
         let status = response.status();
         let body = response.bytes().await?;
         if status.is_success() {
@@ -380,7 +382,7 @@ impl Accounts {
         url: String,
         body: &Value,
     ) -> Result<T> {
-        let response = self.client.post(url).json(body).send().await?;
+        let response = available(self.client.post(url).json(body).send().await?)?;
         let status = response.status();
         let bytes = response.bytes().await?;
         if status.is_success() {
@@ -468,6 +470,15 @@ fn read<T: DeserializeOwned>(origin: &str, body: &[u8]) -> Result<T> {
     })
 }
 
+/// Um serviço fora do ar não recusou o login.
+fn available(response: Response) -> Result<Response> {
+    let status = response.status();
+    if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+        return Ok(response.error_for_status()?);
+    }
+    Ok(response)
+}
+
 fn oauth_error(body: &[u8]) -> Error {
     let details: Value = serde_json::from_slice(body).unwrap_or_default();
     Error::LoginRefused(
@@ -527,6 +538,7 @@ mod tests {
     fn answer(request: &str) -> (u16, Value) {
         let path = request.split_whitespace().nth(1).unwrap_or_default();
         match path {
+            "/fora/token" => (503, json!("indisponível")),
             "/devicecode" => (
                 200,
                 json!({"device_code":"d","user_code":"ABCD","verification_uri":"https://microsoft.com/link","expires_in":60,"interval":1}),
@@ -611,7 +623,7 @@ mod tests {
             microsoft: url.clone(),
             xbox: url.clone(),
             xsts: url.clone(),
-            minecraft: url,
+            minecraft: url.clone(),
         };
         let path = dir.path().join("accounts.json");
         let accounts = Accounts::new(
@@ -645,6 +657,21 @@ mod tests {
             ("mc", "7")
         );
         assert_eq!(load_tokens("uuid-1").await.unwrap().refresh, "r2");
+
+        // Com a Microsoft fora do ar ou sem internet, a sessão antiga serve.
+        for microsoft in [format!("{url}/fora"), "http://127.0.0.1:1".into()] {
+            let endpoints = Endpoints {
+                microsoft,
+                ..accounts.endpoints.clone()
+            };
+            let away = Accounts::new(
+                reqwest::Client::new(),
+                Some("app".into()),
+                endpoints,
+                path.clone(),
+            );
+            assert_eq!(away.session().await.unwrap().unwrap().access_token, "mc");
+        }
 
         accounts.remove("uuid-1").await.unwrap();
         assert!(accounts.session().await.unwrap().is_none());

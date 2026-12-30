@@ -341,11 +341,10 @@ fn dependencies(line: &str, found: &mut BTreeSet<Cause>) {
             .split(' ')
             .next()
             .unwrap_or_default();
-        for (at, _) in list.match_indices('@') {
-            let id = list[..at]
-                .rsplit([' ', ',', '['])
-                .next()
-                .unwrap_or_default();
+        // Cada item é `id@[versões]`, ou só `id` se qualquer versão servir.
+        for item in list.split(", ") {
+            let id = item.split('@').next().unwrap_or_default();
+            let id = id.trim_end_matches(']');
             if !id.is_empty() {
                 found.insert(Cause::Missing {
                     id: id.to_owned(),
@@ -746,6 +745,13 @@ mod tests {
         );
         let forge = "[Client thread/FATAL] net.minecraftforge.fml.common.MissingModsException: Mod quark (Quark) requires [autoreglib@[1.3-32,)]";
         assert_eq!(find(forge, FAILED), [missing("autoreglib", "quark")]);
+        let any = "[Client thread/FATAL]: net.minecraftforge.fml.common.MissingModsException: Mod silencio (Silencio) requires [jei, baubles@[1.5,1.6), ctm]";
+        let mut found = find(any, FAILED);
+        found.sort();
+        assert_eq!(
+            found,
+            ["baubles", "ctm", "jei"].map(|id| missing(id, "silencio"))
+        );
     }
 
     #[test]

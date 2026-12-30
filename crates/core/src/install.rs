@@ -56,16 +56,19 @@ impl Installed {
 /// Lista de versões. Sem internet, usa a última lista baixada.
 pub async fn manifest(downloader: &Downloader, paths: &Paths) -> Result<Manifest> {
     let cache = paths.root.join("versions/manifest.json");
-    match downloader.json::<Manifest>(MANIFEST_URL).await {
-        Ok(manifest) => {
-            files::write_json(&cache, &manifest)?;
-            Ok(manifest)
-        }
-        Err(error) => std::fs::read(&cache)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .ok_or(error),
-    }
+    let saved = std::fs::read(&cache)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let fresh = match saved {
+        // Quem está sem internet não espera as novas tentativas.
+        Some(saved) => match downloader.fresh_json::<Manifest>(MANIFEST_URL).await {
+            Ok(fresh) => fresh,
+            Err(_) => return Ok(saved),
+        },
+        None => downloader.json(MANIFEST_URL).await?,
+    };
+    files::write_json(&cache, &fresh)?;
+    Ok(fresh)
 }
 
 pub async fn install(

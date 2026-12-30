@@ -68,6 +68,13 @@ impl Downloader {
         parse(url, &self.bytes(url).await?)
     }
 
+    /// Como `json`, para o que já tem uma cópia no disco: uma tentativa curta.
+    pub async fn fresh_json<T: DeserializeOwned>(&self, url: &str) -> Result<T> {
+        let request = self.client.get(url).timeout(Duration::from_secs(5));
+        let response = request.send().await?.error_for_status()?;
+        parse(url, &response.bytes().await?)
+    }
+
     pub async fn text(&self, url: &str) -> Result<String> {
         Ok(String::from_utf8_lossy(&self.bytes(url).await?).into_owned())
     }

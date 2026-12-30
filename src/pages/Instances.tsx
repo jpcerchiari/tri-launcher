@@ -206,7 +206,7 @@ export function Instances(props: {
               {byRecent(data.instances).map((instance) => (
                 <li
                   key={instance.id}
-                  className="[contain-intrinsic-size:auto_8.75rem] [content-visibility:auto]"
+                  className="-m-1 p-1 [contain-intrinsic-size:auto_8.75rem] [content-visibility:auto]"
                 >
                   <button
                     type="button"

@@ -66,6 +66,8 @@ export function App() {
         event.preventDefault();
         setPage(target);
         setOpenId(null);
+        // O próximo Tab entra na página, não na moldura da janela.
+        main.current?.focus();
         if (event.key === "f") document.querySelector<HTMLElement>("[type=search]")?.focus();
       } else if (event.key === "Escape" && !(event.target instanceof HTMLInputElement)) {
         setOpenId(null);
@@ -92,6 +94,8 @@ export function App() {
   // Cada página abre no topo; a mesma área rola todas.
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
+    // O que tinha o foco pode ter saído com a página anterior.
+    if (document.activeElement === document.body) main.current?.focus();
   }, [page, openInstance?.id]);
 
   const changeTheme = (next: Theme) => {
@@ -228,8 +232,9 @@ export function App() {
               ))}
             </nav>
             <main
+              tabIndex={-1}
               ref={main}
-              className={`relative min-w-0 flex-1 ${scenic ? "px-8" : "overflow-y-auto rounded-tl-xl bg-panel p-8"}`}
+              className={`relative min-w-0 flex-1 outline-none ${scenic ? "px-8" : "overflow-y-auto rounded-tl-xl bg-panel p-8"}`}
             >
               <m.div
                 key={`${page} ${openInstance?.id ?? ""}`}

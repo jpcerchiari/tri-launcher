@@ -174,9 +174,10 @@ export function Gallery({ data, run }: { data: Snapshot; run: Run }) {
           <h2 className="mb-3 text-[17px] first-letter:uppercase">{title}</h2>
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
             {list.map((shot) => (
+              // O recuo abre espaço para o contorno do foco, que o `li` corta.
               <li
                 key={keyOf(shot)}
-                className="[contain-intrinsic-size:auto_8rem] [content-visibility:auto]"
+                className="-m-1 p-1 [contain-intrinsic-size:auto_8rem] [content-visibility:auto]"
               >
                 <button
                   type="button"

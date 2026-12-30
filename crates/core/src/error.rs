@@ -9,7 +9,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub enum Error {
     #[error("não foi possível acessar {path}: {source}")]
     Io { path: PathBuf, source: io::Error },
-    #[error("falha de conexão: {0}")]
+    #[error("{}", connection(.0))]
     Http(#[from] reqwest::Error),
     #[error("resposta inesperada de {origin}: {source}")]
     Json {
@@ -101,5 +101,18 @@ impl<T> IoContext<T> for io::Result<T> {
             path: path.to_owned(),
             source,
         })
+    }
+}
+
+/// O que houve em um pedido, sem o texto em inglês do `reqwest`.
+fn connection(error: &reqwest::Error) -> String {
+    let host = error.url().and_then(|url| url.host_str());
+    let host = host.unwrap_or("o servidor");
+    match error.status() {
+        Some(status) => format!("{host} respondeu com o erro {}", status.as_u16()),
+        None if error.is_connect() || error.is_timeout() => {
+            format!("sem resposta de {host}; verifique sua conexão com a internet")
+        }
+        None => format!("a conexão com {host} foi interrompida"),
     }
 }

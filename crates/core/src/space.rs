@@ -6,6 +6,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    io::ErrorKind,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
@@ -185,31 +186,45 @@ type Used = (String, Option<Loader>);
 
 fn plan(paths: &Paths, instances: &Instances, config_dir: &Path) -> Result<Plan> {
     let mut plan = Plan::default();
-    let mut used: Vec<Used> = Vec::new();
-    let mut hashes = HashSet::new();
-    // Todas as pastas, mesmo as que não aparecem na lista por um arquivo
-    // danificado.
-    for dir in entries(instances.root()) {
-        // Sem saber o que ela usa, nada sai.
-        let Some(value) = read::<serde_json::Value>(&dir.join("instance.json")) else {
-            if dir.is_dir() {
-                return Ok(plan);
-            }
-            continue;
-        };
-        used.extend(used_by(&value));
-        for entry in entries(&dir.join("history")) {
-            if let Some(value) = read(&entry.join("snapshot.json")) {
-                used.extend(used_by(&value));
-            }
-            mentioned(&entry, &mut hashes);
-        }
-        mentioned(&dir, &mut hashes);
-    }
-    mentioned(config_dir, &mut hashes);
+    // Uma pasta ilegível, como a de um disco desmontado, pode esconder
+    // instâncias: sem saber o que elas usam, nada sai.
+    let Some((used, hashes)) = in_use(instances.root(), config_dir) else {
+        return Ok(plan);
+    };
     plan_versions(paths, &used, &mut plan)?;
     plan_mods(&paths.root.join("store"), &hashes, &mut plan);
     Ok(plan)
+}
+
+/// O que as instâncias usam, ou `None` se alguma não puder ser lida.
+fn in_use(root: &Path, config_dir: &Path) -> Option<(Vec<Used>, HashSet<String>)> {
+    let mut used = Vec::new();
+    let mut hashes = HashSet::new();
+    // Todas as pastas, mesmo as que não aparecem na lista por um arquivo
+    // danificado.
+    for entry in fs::read_dir(root).ok()? {
+        let dir = entry.ok()?.path();
+        if dir.is_file() {
+            continue;
+        }
+        used.push(used_by(&read(&dir.join("instance.json"))?)?);
+        for entry in existing(&dir.join("history"))? {
+            used.push(used_by(&read(&entry.join("snapshot.json"))?)?);
+            mentioned(&entry, &mut hashes)?;
+        }
+        mentioned(&dir, &mut hashes)?;
+    }
+    mentioned(config_dir, &mut hashes)?;
+    Some((used, hashes))
+}
+
+/// O que há na pasta, que pode não existir. `None` se ela não puder ser lida.
+fn existing(dir: &Path) -> Option<Vec<PathBuf>> {
+    match fs::read_dir(dir) {
+        Ok(all) => all.map(|entry| Some(entry.ok()?.path())).collect(),
+        Err(e) if e.kind() == ErrorKind::NotFound => Some(Vec::new()),
+        Err(_) => None,
+    }
 }
 
 fn used_by(value: &serde_json::Value) -> Option<Used> {
@@ -219,15 +234,15 @@ fn used_by(value: &serde_json::Value) -> Option<Used> {
 }
 
 /// Hashes citados nos arquivos `.json` da pasta, sem entrar nas de dentro.
-fn mentioned(dir: &Path, into: &mut HashSet<String>) {
-    for path in entries(dir) {
-        if path.extension().is_some_and(|kind| kind == "json")
-            && let Ok(text) = fs::read_to_string(&path)
-        {
+fn mentioned(dir: &Path, into: &mut HashSet<String>) -> Option<()> {
+    for path in existing(dir)? {
+        if path.extension().is_some_and(|kind| kind == "json") {
+            let text = fs::read_to_string(&path).ok()?;
             let words = text.split(|c: char| !c.is_ascii_hexdigit());
             into.extend(words.filter(|word| word.len() == 40).map(str::to_lowercase));
         }
     }
+    Some(())
 }
 
 /// O que o launcher sabe sobre uma pasta de `versions`.
@@ -577,6 +592,21 @@ mod tests {
         s.put("instances/outra/instance.json", "{");
         s.clean();
         assert!(s.has("versions/1.0") && s.has(&stored));
+
+        // Um registro de desfazer danificado.
+        let s = setup();
+        s.put("instances/nova/history/1/snapshot.json", "{");
+        s.clean();
+        assert!(s.has("versions/1.0"));
+
+        // A pasta de instâncias em um disco desmontado.
+        let s = setup();
+        let stored = s.mod_file('4');
+        let root = s.paths.root.join("instances");
+        fs::rename(&root, s.paths.root.join("fora")).unwrap();
+        std::os::unix::fs::symlink("/nao-montado/instancias", &root).unwrap();
+        s.clean();
+        assert!(s.has("versions/2.0") && s.has(&stored));
 
         // Uma versão em uso com a descrição danificada.
         let s = setup();
