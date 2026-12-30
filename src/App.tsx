@@ -1,7 +1,7 @@
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import * as m from "motion/react-m";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Theme, backgroundOf, saveTheme } from "./api";
+import { type Theme, backgroundOf, saveTheme, seenNews } from "./api";
 import { Backdrop } from "./Scene";
 import { biomeFor, biomes, sections } from "./scene";
 import { TitleBar } from "./TitleBar";
@@ -22,6 +22,7 @@ import { GameConfigPage } from "./pages/GameConfig";
 import { InstanceDetail } from "./pages/InstanceDetail";
 import { Instances, byRecent } from "./pages/Instances";
 import { Preferences } from "./pages/Preferences";
+import { News, newsSince } from "./News";
 import { Button } from "./ui";
 import { useLauncher } from "./useLauncher";
 
@@ -75,7 +76,10 @@ export function App() {
   }, []);
 
   const selected =
-    data?.instances.find(({ id }) => id === selectedId) ?? byRecent(data?.instances ?? [])[0];
+    data?.instances.find(({ id }) => id === selectedId) ??
+    // Um atalho abre o jogo antes de haver algo selecionado.
+    data?.instances.find(({ id }) => data.status[id]) ??
+    byRecent(data?.instances ?? [])[0];
   const home = page === "instances" && !openInstance;
   /** Páginas em que a paisagem ocupa a janela toda. */
   const scenic = home || page === "friends";
@@ -182,6 +186,15 @@ export function App() {
               />
             </div>
           )}
+          {data &&
+            Object.keys(data.status).length === 0 &&
+            newsSince(data.seen_version, data.version).length > 0 && (
+              <News
+                since={data.seen_version}
+                until={data.version}
+                onClose={() => void run(seenNews())}
+              />
+            )}
           <TitleBar data={data} run={run} />
           <div className="relative flex min-h-0 flex-1">
             <nav

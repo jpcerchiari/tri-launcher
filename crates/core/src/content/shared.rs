@@ -5,7 +5,7 @@
 
 use std::{collections::HashMap, fs, path::PathBuf};
 
-use super::{Change, Content, Item, Report, State, item, share::CONTENT};
+use super::{Change, Changes, Content, Item, Report, State, item, share::CONTENT};
 use crate::{
     Error, Result,
     config::GameConfig,
@@ -102,18 +102,18 @@ impl Content {
         self.instances.get(&instance.id)
     }
 
-    /// Instala uma versão recebida. Devolve se algo mudou na instância.
+    /// Instala uma versão recebida. Devolve o que mudou na instância.
     pub async fn apply_shared(
         &self,
         friends: &Friends,
         due: &Due,
         report: Report<'_>,
-    ) -> Result<bool> {
+    ) -> Result<Option<Changes>> {
         let (id, manifest) = (&due.instance, &due.manifest);
         if manifest.closed {
             self.release(id, &friends.pack_files(id)).await?;
             friends.ended(id)?;
-            return Ok(false);
+            return Ok(None);
         }
         let mut instance = self.instances.get(id)?;
         let old = self.state(id)?;
@@ -137,7 +137,19 @@ impl Content {
         let same_pack = old.pack.as_ref().map(|pack| &pack.version)
             == new.pack.as_ref().map(|pack| &pack.version);
         let changed = !same_content(&old, &new) || moved || instance.loader != target.loader;
-        if changed {
+        let changes = changed.then(|| {
+            let game = (moved || instance.loader != target.loader).then(|| match &target.loader {
+                Some(one) => format!(
+                    "Minecraft {}, {} {}",
+                    target.minecraft,
+                    one.kind.name(),
+                    one.version
+                ),
+                None => format!("Minecraft {}", target.minecraft),
+            });
+            Changes::between(&old, &new, game)
+        });
+        if let Some(changes) = &changes {
             instance.version = target.minecraft;
             instance.loader = target.loader;
             let change = Change {
@@ -147,9 +159,10 @@ impl Content {
                 ..Change::default()
             };
             self.commit(instance, old, new, change).await?;
+            self.record_changes(id, changes)?;
         }
         friends.applied(due, paths)?;
-        Ok(changed)
+        Ok(changes)
     }
 
     /// Recebe os arquivos aprovados que ainda faltam. Os que ninguém online tem

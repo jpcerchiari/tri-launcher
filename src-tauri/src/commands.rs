@@ -5,8 +5,8 @@ use launcher_core::{
     bedrock::{self, Bedrock, Imported},
     config::GameConfig,
     content::{
-        Code, Entry, Level, Outcome, Pending, Plan, Preview, Shared, State as ContentState,
-        Update as ContentUpdate,
+        Changes, Code, Entry, Level, Outcome, Pending, Plan, Preview, Shared,
+        State as ContentState, Update as ContentUpdate,
     },
     crash::{Fix, Problem},
     files, friends,
@@ -29,7 +29,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{
     AppState, STARTED, appimage,
     games::{self, Reservation, Status},
-    notices, overlay,
+    notices, overlay, shortcuts,
     updates::{self, Update, Updates},
     window,
 };
@@ -71,6 +71,8 @@ pub struct Snapshot {
     errors: HashMap<String, String>,
     problems: HashMap<String, Vec<Problem>>,
     version: &'static str,
+    /// Última versão com as novidades vistas.
+    seen_version: Option<String>,
     friends: friends::View,
     /// Comando do painel sobre o jogo; `None` se o sistema não o permite.
     overlay: Option<String>,
@@ -103,6 +105,7 @@ pub fn snapshot(state: State<'_, AppState>, updates: State<'_, Updates>) -> Repl
         errors: state.last_errors.lock().unwrap().clone(),
         problems: state.games.problems(),
         version: env!("CARGO_PKG_VERSION"),
+        seen_version: settings.seen_version,
         friends: state.friends.view(),
         overlay: overlay::command(),
         can_update: updates::enabled(),
@@ -251,7 +254,9 @@ pub fn update_instance(
     instance.name = name.trim().to_owned();
     instance.memory_mb = memory_mb;
     instance.jvm_args = jvm_args;
-    state.instances.save(&instance).map_err(text)
+    state.instances.save(&instance).map_err(text)?;
+    shortcuts::refresh(&state.instances);
+    Ok(())
 }
 
 fn reserve(app: &AppHandle, id: &str) -> Reply<Reservation> {
@@ -680,6 +685,43 @@ pub struct CodePreview {
     direct: Vec<friends::SharedFile>,
 }
 
+/// Mudanças que o modpack compartilhado já trouxe.
+#[tauri::command(async)]
+pub fn pack_changes(state: State<'_, AppState>, id: String) -> Reply<Vec<Changes>> {
+    state.content.changes(&id).map_err(text)
+}
+
+/// As novidades desta versão não aparecem de novo.
+#[tauri::command]
+pub fn seen_news(app: AppHandle, state: State<'_, AppState>) -> Reply<()> {
+    change_settings(&state, |settings| {
+        settings.seen_version = Some(env!("CARGO_PKG_VERSION").to_owned());
+    })?;
+    games::changed(&app);
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct Shortcut {
+    command: Option<String>,
+    in_menu: bool,
+}
+
+/// Atalho que abre direto uma instância, um mundo ou um servidor.
+#[tauri::command(async)]
+pub fn shortcut(target: shortcuts::Target) -> Shortcut {
+    Shortcut {
+        command: shortcuts::command(&target),
+        in_menu: shortcuts::in_menu(&target),
+    }
+}
+
+#[tauri::command(async)]
+pub fn set_shortcut(state: State<'_, AppState>, target: shortcuts::Target, on: bool) -> Reply<()> {
+    shortcuts::set(&state.instances, &target, on)
+        .map_err(|e| format!("Não foi possível alterar o menu de aplicativos: {e}."))
+}
+
 /// Compartilha a instância, e cada mudança nela vai para quem participar.
 #[tauri::command]
 pub async fn share_pack(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<()> {
@@ -802,6 +844,7 @@ pub async fn delete_instance(app: AppHandle, state: State<'_, AppState>, id: Str
         .map_err(text)?;
     // Uma instância futura com o mesmo nome não herda o modpack.
     state.friends.leave(&id).map_err(text)?;
+    shortcuts::refresh(&state.instances);
     games::changed(&app);
     Ok(())
 }

@@ -34,7 +34,8 @@ thread_local! {
 }
 
 /// Mostra um aviso, a não ser que a pessoa já esteja vendo o launcher.
-pub fn show(app: &AppHandle, title: String, detail: &'static str) {
+pub fn show(app: &AppHandle, title: String, detail: impl Into<String>) {
+    let detail = detail.into();
     let focused = app
         .get_webview_window("main")
         .is_some_and(|window| window.is_focused().unwrap_or(false));
@@ -47,7 +48,7 @@ pub fn show(app: &AppHandle, title: String, detail: &'static str) {
             return;
         }
         if overlay::command().is_some() {
-            let _ = app.run_on_main_thread(move || push(&title, detail));
+            let _ = app.run_on_main_thread(move || push(&title, &detail));
             return;
         }
     }
@@ -56,14 +57,14 @@ pub fn show(app: &AppHandle, title: String, detail: &'static str) {
         let _ = notify_rust::Notification::new()
             .appname("Tri Launcher")
             .summary(&title)
-            .body(detail)
+            .body(&detail)
             .show_async()
             .await;
     });
 }
 
 /// Aviso que só interessa a quem está jogando.
-pub fn show_in_game(app: &AppHandle, title: String, detail: &'static str) {
+pub fn show_in_game(app: &AppHandle, title: String, detail: impl Into<String>) {
     if app.state::<AppState>().games.any_running() {
         show(app, title, detail);
     }

@@ -265,6 +265,8 @@ export interface Imported {
 }
 
 export interface Snapshot {
+  /** Última versão do launcher com as novidades vistas. */
+  seen_version: string | null;
   tiling: boolean;
   total_memory_mb: number;
   can_login: boolean;
@@ -417,6 +419,37 @@ export const readCode = (code: string) => invoke<CodePreview>("read_code", { cod
 /** `approved` são os SHA-1 dos mods de fora do Modrinth que a pessoa viu. */
 export const importCode = (code: string, biome: string, approved: string[]) =>
   invoke<string>("import_code", { code, biome, approved });
+/** O que uma versão do modpack compartilhado mudou. */
+export interface PackChanges {
+  when: number;
+  summary: string;
+  game: string | null;
+  pack: string | null;
+  added: string[];
+  updated: string[];
+  removed: string[];
+  /** Itens da própria pessoa sem versão para o jogo novo. */
+  disabled: string[];
+}
+
+export const packChanges = (id: string) => invoke<PackChanges[]>("pack_changes", { id });
+export const seenNews = () => invoke<void>("seen_news");
+
+/** O que um atalho abre; sem `join`, o menu principal do jogo. */
+export interface ShortcutTarget {
+  instance: string;
+  join: Join | null;
+  name: string | null;
+}
+
+export interface Shortcut {
+  command: string | null;
+  in_menu: boolean;
+}
+
+export const shortcut = (target: ShortcutTarget) => invoke<Shortcut>("shortcut", { target });
+export const setShortcut = (target: ShortcutTarget, on: boolean) =>
+  invoke<void>("set_shortcut", { target, on });
 export const sharePack = (id: string) => invoke<void>("share_pack", { id });
 export const leavePack = (id: string) => invoke<void>("leave_pack", { id });
 export const approvePack = (id: string, hashes: string[]) =>

@@ -144,19 +144,15 @@ async fn apply(app: &AppHandle, due: &Due) -> Result<()> {
     let report = |progress| send("content", progress);
     let _live = state.live.lock().await;
     let done = state.content.apply_shared(&state.friends, due, &report);
-    let changed = done.await?;
+    let changes = done.await?;
     if due.manifest.closed {
         notices::show(
             app,
             format!("{name} não é mais compartilhado"),
             "A instância continua disponível",
         );
-    } else if changed {
-        notices::show(
-            app,
-            format!("{name} foi atualizado"),
-            "Modpack compartilhado",
-        );
+    } else if let Some(changes) = changes {
+        notices::show(app, format!("{name} foi atualizado"), changes.summary);
     }
     Ok(())
 }

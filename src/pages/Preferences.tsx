@@ -13,6 +13,8 @@ import {
 import { Hero } from "../Hero";
 import { Scene } from "../Scene";
 import { sections } from "../scene";
+import { News } from "../News";
+import { KeyLines } from "../Shortcut";
 import { Button, Choice } from "../ui";
 import type { Run } from "../useLauncher";
 import { playSound } from "../sounds";
@@ -30,13 +32,7 @@ const shortcuts: [keys: string[], label: string][] = [
   [["Esc"], "Voltar à lista de instâncias"],
 ];
 
-/** Linhas do atalho para a configuração do Hyprland, que tem dois formatos. */
 function OverlayShortcut({ command }: { command: string }) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const lines = {
-    ".conf": `bind = SUPER, F1, exec, ${command}`,
-    ".lua": `hl.bind("SUPER + F1", hl.dsp.exec_cmd("${command}"))`,
-  };
   return (
     <section className="mb-9">
       <h2 className="mb-3 text-[17px]">Painel sobre o jogo</h2>
@@ -45,27 +41,7 @@ function OverlayShortcut({ command }: { command: string }) {
           Exibe os mods e os amigos sem sair do jogo. No Hyprland, adicione a linha do formato que
           você usa ao arquivo de atalhos.
         </p>
-        <ul className="grid grid-cols-1 gap-2">
-          {Object.entries(lines).map(([format, line]) => (
-            <li key={format} className="flex items-center gap-3">
-              <span className="w-10 shrink-0 text-[13px] font-bold">{format}</span>
-              <code className="min-w-0 flex-1 truncate rounded-md bg-bg px-3 py-2 text-[13px] select-text">
-                {line}
-              </code>
-              <Button
-                aria-label={`Copiar atalho ${format}`}
-                onClick={() =>
-                  void navigator.clipboard.writeText(line).then(() => {
-                    setCopied(format);
-                    setTimeout(() => setCopied(null), 2000);
-                  })
-                }
-              >
-                {copied === format ? "Copiado" : "Copiar"}
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <KeyLines command={command} />
       </div>
     </section>
   );
@@ -103,6 +79,7 @@ function Version({ data, run }: { data: Snapshot; run: Run }) {
   const { update } = data;
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState(false);
+  const [news, setNews] = useState(false);
   const text = {
     none: !data.can_update
       ? "Atualização automática indisponível nesta compilação"
@@ -126,6 +103,9 @@ function Version({ data, run }: { data: Snapshot; run: Run }) {
             {text}
           </p>
         </div>
+        <Button className="ml-auto" onClick={() => setNews(true)}>
+          Novidades
+        </Button>
         {update.state === "ready" ? (
           <Button
             variant="primary"
@@ -153,6 +133,7 @@ function Version({ data, run }: { data: Snapshot; run: Run }) {
           )
         )}
       </div>
+      {news && <News onClose={() => setNews(false)} />}
       {data.in_menu === false && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-card p-4">
           <div>

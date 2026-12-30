@@ -11,6 +11,8 @@ import {
   play,
 } from "./api";
 import { JoinFriend, describeWorld, nameOf } from "./JoinFriend";
+import { biomeFor } from "./scene";
+import { ShortcutDialog } from "./Shortcut";
 import { useSkin } from "./skins";
 import { Button } from "./ui";
 import type { Run } from "./useLauncher";
@@ -226,6 +228,7 @@ export function RecentPlaces(props: {
 export function PlaceList({ id, data, run }: { id: string; data: Snapshot; run: Run }) {
   const places = usePlaces(id, data);
   const players = usePlayers(places);
+  const [linking, setLinking] = useState<Place | null>(null);
   if (!places) return null;
   if (places.length === 0) {
     return (
@@ -238,7 +241,8 @@ export function PlaceList({ id, data, run }: { id: string; data: Snapshot; run: 
     { kind: "world", title: "Mundos" },
     { kind: "server", title: "Servidores" },
   ];
-  return groups.map(({ kind, title }) => {
+  const instance = data.instances.find((one) => one.id === id);
+  const lists = groups.map(({ kind, title }) => {
     const shown = places.filter(({ join }) => join.kind === kind);
     if (shown.length === 0) return null;
     return (
@@ -263,6 +267,9 @@ export function PlaceList({ id, data, run }: { id: string; data: Snapshot; run: 
                       : date && `Último acesso em ${date}`}
                   </p>
                 </div>
+                <Button aria-label={`Atalho para ${name}`} onClick={() => setLinking(place)}>
+                  Atalho
+                </Button>
                 <Button
                   aria-label={`Entrar em ${name}`}
                   disabled={Boolean(reason)}
@@ -278,4 +285,18 @@ export function PlaceList({ id, data, run }: { id: string; data: Snapshot; run: 
       </section>
     );
   });
+  return (
+    <>
+      {lists}
+      {linking && (
+        <ShortcutDialog
+          target={{ instance: id, join: linking.join, name: linking.name }}
+          title={linking.name}
+          biome={instance ? biomeFor(instance) : "floresta"}
+          run={run}
+          onClose={() => setLinking(null)}
+        />
+      )}
+    </>
+  );
 }

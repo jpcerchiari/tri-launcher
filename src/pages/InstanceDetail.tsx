@@ -21,6 +21,7 @@ import { Landscapes } from "../CreateInstance";
 import { Performance, levels } from "../Performance";
 import { PlaceList } from "../Places";
 import { SharedPack } from "../SharedPack";
+import { ShortcutDialog } from "../Shortcut";
 import { ShareInstance } from "../ShareInstance";
 import { Problems } from "../Problems";
 import { levelGlyphs } from "../glyphs";
@@ -182,7 +183,9 @@ export function InstanceDetail(props: {
   onExplore: () => void;
 }) {
   const { instance, data, run } = props;
-  const [confirming, setConfirming] = useState<"delete" | "config" | "share" | null>(null);
+  const [confirming, setConfirming] = useState<"delete" | "config" | "share" | "shortcut" | null>(
+    null,
+  );
   const [tab, setTab] = useState<(typeof tabs)[number]["value"]>("content");
   const [copying, setCopying] = useState(false);
   const [tuning, setTuning] = useState(false);
@@ -255,6 +258,7 @@ export function InstanceDetail(props: {
               <Button disabled={busy} onClick={() => setConfirming("share")}>
                 Compartilhar
               </Button>
+              <Button onClick={() => setConfirming("shortcut")}>Criar atalho</Button>
               <Button onClick={() => void run(openInstanceFolder(instance.id))}>Abrir pasta</Button>
               <Button
                 disabled={busy}
@@ -289,6 +293,15 @@ export function InstanceDetail(props: {
       )}
       {confirming === "share" && (
         <ShareInstance instance={instance} data={data} onClose={() => setConfirming(null)} />
+      )}
+      {confirming === "shortcut" && (
+        <ShortcutDialog
+          target={{ instance: instance.id, join: null, name: null }}
+          title={instance.name}
+          biome={biomeFor(instance)}
+          run={run}
+          onClose={() => setConfirming(null)}
+        />
       )}
       {confirming === "delete" && (
         <Dialog title={`Excluir “${instance.name}”?`} onClose={() => setConfirming(null)}>

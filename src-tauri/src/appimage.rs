@@ -80,9 +80,10 @@ pub fn in_menu() -> Option<bool> {
     Some(data_home()?.join(ENTRY).exists() && file.exists())
 }
 
+const ICON_PATH: &str = "icons/hicolor/scalable/apps/tri-launcher.svg";
 const ENTRY: &str = "applications/tri-launcher.desktop";
 
-fn data_home() -> Option<PathBuf> {
+pub fn data_home() -> Option<PathBuf> {
     env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
@@ -107,23 +108,37 @@ pub fn refresh_menu() {
 }
 
 fn write_entry(data: &Path, file: &Path) -> io::Result<()> {
-    let icon = data.join("icons/hicolor/scalable/apps/tri-launcher.svg");
     let entry = data.join(ENTRY);
-    let text = DESKTOP.replace("Exec=tri-launcher", &format!("Exec={}", quote(file)));
-    for (path, text) in [(icon, ICON), (entry, &text)] {
-        if fs::read_to_string(&path).is_ok_and(|now| now == text) {
-            continue;
-        }
-        fs::create_dir_all(path.parent().unwrap_or(data))?;
-        fs::write(path, text)?;
-    }
-    Ok(())
+    let text = DESKTOP.replace(
+        "Exec=tri-launcher",
+        &format!("Exec={}", quote(&file.to_string_lossy())),
+    );
+    write(&data.join(ICON_PATH), ICON)?;
+    write(&entry, &text)
 }
 
-/// Caminho no formato do campo `Exec`: aspas, e `%` dobrado.
-fn quote(path: &Path) -> String {
+/// Os atalhos das instâncias usam o ícone do launcher.
+pub fn write_icon() -> io::Result<()> {
+    match data_home() {
+        Some(data) => write(&data.join(ICON_PATH), ICON),
+        None => Err(io::ErrorKind::NotFound.into()),
+    }
+}
+
+fn write(path: &Path, text: &str) -> io::Result<()> {
+    if fs::read_to_string(path).is_ok_and(|now| now == text) {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, text)
+}
+
+/// Texto no formato do campo `Exec`: aspas, e `%` dobrado.
+pub fn quote(text: &str) -> String {
     let mut quoted = String::from("\"");
-    for c in path.to_string_lossy().chars() {
+    for c in text.chars() {
         match c {
             // A barra é lida duas vezes: no arquivo e depois nas aspas.
             '\\' => quoted.push_str("\\\\\\\\"),

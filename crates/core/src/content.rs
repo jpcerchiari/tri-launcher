@@ -28,6 +28,7 @@ use crate::{
     paths::{Paths, safe_join},
 };
 
+mod changes;
 mod code;
 mod friend;
 mod live;
@@ -35,6 +36,7 @@ pub mod performance;
 mod share;
 mod shared;
 
+pub use changes::Changes;
 pub use code::{Code, Preview};
 pub(crate) use code::{MAX_CODE, sealed, unsealed};
 pub use friend::{Choice, Entry, print_of};

@@ -35,6 +35,8 @@ pub struct Settings {
     /// Não mostra avisos por cima do jogo.
     pub hide_notices: bool,
     pub bedrock: Bedrock,
+    /// Última versão do launcher cujas novidades a pessoa viu.
+    pub seen_version: Option<String>,
 }
 
 impl Settings {

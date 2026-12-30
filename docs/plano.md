@@ -75,6 +75,8 @@ computador; a versão web não oferece o socket local.
 - **Mods não entram ao vivo.** Um mod próprio conseguiu acrescentar 17 de 23 mods populares sem fechar o jogo, mas pelo menos um deles não funcionou e não avisou. O tempo ficou perto do de reiniciar. O experimento está em `experiments/live-mods`.
 - **O modpack compartilhado é uma lista assinada.** A chave do criador assina cada versão, e qualquer participante pode repassá-la, então ela chega mesmo com o criador offline, mas ninguém mais consegue alterá-la. A lista é um código de instância; os arquivos vêm do Modrinth, e só os de fora dele passam entre os participantes, depois da aprovação pelo SHA-1.
 - **Os participantes não veem o IP uns dos outros.** O modpack usa uma segunda conexão do iroh, sem sockets próprios, que só fala pelos retransmissores públicos. Ela tem uma chave diferente da de amigos, para uma identidade não levar à outra. "Jogar com amigos" continua com conexão direta, por causa da latência, e nele o IP aparece.
+- **As novidades ficam em `NOVIDADES.md`.** O launcher as traz embutidas e mostra, uma vez, as de cada versão posterior à última aberta. O release do GitHub usa o mesmo texto. Uma versão nova precisa de uma seção no arquivo.
+- **Atalhos são o próprio launcher com `--play`.** A entrada do menu guarda o destino em uma chave própria, para ser refeita quando o AppImage muda de lugar ou a instância muda de nome.
 - **Itens de um modpack são fixos.** Eles só mudam com o próprio modpack, inclusive nas correções sugeridas depois de um erro.
 
 ## Teste sem conta

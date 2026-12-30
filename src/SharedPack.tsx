@@ -1,13 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   type Instance,
   type SharedPack as Pack,
   type Snapshot,
+  type PackChanges,
   approvePack,
   leavePack,
+  packChanges,
 } from "./api";
 import { shareGlyphs } from "./glyphs";
-import { Button, Dialog } from "./ui";
+import { type BiomeName, biomeFor } from "./scene";
+import { Button, Dialog, DoneButton } from "./ui";
 import type { Run } from "./useLauncher";
 
 export const packOf = (data: Snapshot, id: string) =>
@@ -54,10 +57,68 @@ export function DirectFiles({ files }: { files: { name: string; sha1: string }[]
   );
 }
 
+const dateTime = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+const groups = [
+  { key: "added", label: "Adicionados" },
+  { key: "updated", label: "Atualizados" },
+  { key: "removed", label: "Removidos" },
+  { key: "disabled", label: "Seus, desativados por falta de versão compatível" },
+] as const;
+
+/** Tudo que o modpack compartilhado já trouxe, da versão mais nova à mais antiga. */
+function History(props: { changes: PackChanges[]; biome: BiomeName; onClose: () => void }) {
+  const { changes, onClose } = props;
+  return (
+    <Dialog title="Alterações recebidas" biome={props.biome} onClose={onClose}>
+      <ol
+        tabIndex={0}
+        aria-label="Alterações"
+        className="-mx-2 mb-5 grid max-h-[45vh] gap-5 overflow-y-auto px-2"
+      >
+        {changes.map((one, index) => (
+          <li key={index} className="border-l-2 border-accent pl-4 text-[13px]">
+            <p className="text-xs text-muted">{dateTime(one.when)}</p>
+            <p className="mb-2 text-[14px] font-bold">{one.summary}</p>
+            {groups.map(
+              ({ key, label }) =>
+                one[key].length > 0 && (
+                  <div key={key} className="mt-2">
+                    <p className="text-xs text-muted">{label}</p>
+                    <ul className="font-medium break-words">
+                      {one[key].map((title, at) => (
+                        <li key={at}>{title}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ),
+            )}
+          </li>
+        ))}
+      </ol>
+      <DoneButton onClick={onClose}>Fechar</DoneButton>
+    </Dialog>
+  );
+}
+
 /** Situação do modpack compartilhado, no topo do conteúdo da instância. */
 export function SharedPack(props: { instance: Instance; data: Snapshot; busy: boolean; run: Run }) {
   const { instance, data, run } = props;
-  const [asking, setAsking] = useState<"approve" | "leave" | null>(null);
+  const [asking, setAsking] = useState<"approve" | "leave" | "history" | null>(null);
+  const [changes, setChanges] = useState<PackChanges[]>([]);
+  const busy = props.busy;
+  // A instalação de uma versão ocupa a instância, e termina depois do aviso.
+  useEffect(() => {
+    let open = true;
+    packChanges(instance.id).then(
+      (all) => open && setChanges(all),
+      () => {},
+    );
+    return () => {
+      open = false;
+    };
+  }, [instance.id, busy]);
   const pack = packOf(data, instance.id);
   if (!pack) return null;
   const { owner, waiting, missing, left_out: out, updated } = pack;
@@ -90,7 +151,7 @@ export function SharedPack(props: { instance: Instance; data: Snapshot; busy: bo
             {onlineLabel(pack)}
             {updated !== null && (
               <span className="font-normal text-muted">
-                {`, última alteração em ${new Date(updated * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`}
+                {`, última alteração em ${dateTime(updated)}`}
               </span>
             )}
           </p>
@@ -102,6 +163,15 @@ export function SharedPack(props: { instance: Instance; data: Snapshot; busy: bo
           <CopyInvite invite={pack.invite} />
         </div>
       </div>
+      {!owner && changes[0] && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-accent/30 px-4 py-3">
+          <p className="min-w-60 flex-1 text-[13px]">
+            <span className="font-semibold">{changes[0].summary}</span>
+            <span className="text-muted">{` em ${dateTime(changes[0].when)}`}</span>
+          </p>
+          <Button onClick={() => setAsking("history")}>Ver alterações</Button>
+        </div>
+      )}
       {waiting.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 border-t border-accent/30 px-4 py-3">
           <p className="min-w-60 flex-1 text-[13px] font-semibold">
@@ -134,6 +204,9 @@ export function SharedPack(props: { instance: Instance; data: Snapshot; busy: bo
             </Button>
           </div>
         </Dialog>
+      )}
+      {asking === "history" && (
+        <History changes={changes} biome={biomeFor(instance)} onClose={close} />
       )}
       {asking === "leave" && (
         <Dialog

@@ -6,6 +6,7 @@ mod images;
 mod notices;
 mod overlay;
 mod shared;
+mod shortcuts;
 mod tray;
 mod updates;
 mod window;
@@ -99,6 +100,31 @@ fn adopt_old_name(dir: &Path) {
     }
 }
 
+/// Quem acabou de instalar não tem novidades a ver. Antes da 1.2.0, a última
+/// versão aberta não era anotada.
+fn first_open(
+    mut settings: Settings,
+    path: &Path,
+    config_dir: &Path,
+    instances: &Instances,
+) -> Settings {
+    if settings.seen_version.is_none() {
+        let used = path.exists()
+            || config_dir.join("accounts.json").exists()
+            || instances.list().is_ok_and(|all| !all.is_empty());
+        let version = if used {
+            "1.0.0"
+        } else {
+            env!("CARGO_PKG_VERSION")
+        };
+        settings.seen_version = Some(version.to_owned());
+        if let Err(e) = settings.save(path) {
+            eprintln!("preferências não salvas: {e}");
+        }
+    }
+    settings
+}
+
 fn main() {
     STARTED.get_or_init(Instant::now);
 
@@ -128,7 +154,7 @@ fn main() {
             if arguments.iter().any(|one| one == overlay::ARGUMENT) {
                 overlay::toggle(app);
                 friends::refresh(app);
-            } else {
+            } else if !shortcuts::open(app, &arguments) {
                 let _ = window::show(app);
             }
         }))
@@ -174,6 +200,10 @@ fn main() {
             commands::share_code,
             commands::read_code,
             commands::import_code,
+            commands::pack_changes,
+            commands::seen_news,
+            commands::shortcut,
+            commands::set_shortcut,
             commands::share_pack,
             commands::leave_pack,
             commands::approve_pack,
@@ -239,6 +269,9 @@ fn main() {
                 eprintln!("preferências ignoradas: {e}");
                 Settings::default()
             });
+            let instances = Instances::new(paths.root.join("instances"));
+            let settings = first_open(settings, &settings_path, &config_dir, &instances);
+            shortcuts::refresh(&instances);
             let downloader = Downloader::new()?;
             let accounts = Accounts::new(
                 downloader.client().clone(),
@@ -246,7 +279,6 @@ fn main() {
                 Endpoints::default(),
                 config_dir.join("accounts.json"),
             );
-            let instances = Instances::new(paths.root.join("instances"));
             app.manage(AppState {
                 managed: Managed::new(&paths),
                 friends: friends::open(app.handle(), &config_dir)?,
@@ -271,6 +303,7 @@ fn main() {
             app.manage(shared::Shared::default());
             friends::start(app.handle());
             shared::start(app.handle());
+            shortcuts::open(app.handle(), &std::env::args().collect::<Vec<_>>());
             Ok(())
         })
         .build(tauri::generate_context!())

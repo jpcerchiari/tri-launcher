@@ -68,6 +68,7 @@ const snapshot: api.Snapshot = {
   errors: {},
   problems: {},
   version: "0.2.0",
+  seen_version: "0.2.0",
   can_update: true,
   in_menu: null,
   friends: { enabled: false, code: null, friends: [], hosting: null, packs: [] },
@@ -92,6 +93,7 @@ const empty: api.InstanceContent = {
 
 beforeEach(() => {
   vi.mocked(api.contentUpdates).mockResolvedValue([]);
+  vi.mocked(api.packChanges).mockResolvedValue([]);
   document.documentElement.dataset.theme = "dark";
   vi.mocked(api.snapshot).mockResolvedValue(snapshot);
   vi.mocked(api.saveTheme).mockResolvedValue();
@@ -520,6 +522,79 @@ test("cria e acompanha um modpack compartilhado", async () => {
   await vi.waitFor(() =>
     expect(api.importCode).toHaveBeenCalledWith("tris1abc", expect.any(String), ["f00"]),
   );
+});
+
+test("mostra as novidades uma vez depois de atualizar", async () => {
+  vi.mocked(api.seenNews).mockResolvedValue();
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    version: "1.2.0",
+    seen_version: "1.1.0",
+  });
+  render(<App />);
+  const dialog = await screen.findByRole("dialog", { name: "Novidades da versão 1.2.0" });
+  expect(within(dialog).getByText("Atalhos diretos")).toBeTruthy();
+  expect(within(dialog).queryByText("Modpack compartilhado")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
+  await vi.waitFor(() => expect(api.seenNews).toHaveBeenCalled());
+  cleanup();
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    version: "1.2.0",
+    seen_version: "1.2.0",
+  });
+  render(<App />);
+  await screen.findAllByRole("button", { name: "Nova instância" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("cria atalhos e mostra o que o modpack compartilhado mudou", async () => {
+  vi.mocked(api.shortcut).mockResolvedValue({ command: "tri --play mundo", in_menu: false });
+  vi.mocked(api.setShortcut).mockResolvedValue();
+  vi.mocked(api.packChanges).mockResolvedValue([
+    {
+      when: 1_700_000_000,
+      summary: "1 mod adicionado",
+      game: null,
+      pack: null,
+      added: ["Lithium 0.15"],
+      updated: [],
+      removed: [],
+      disabled: [],
+    },
+  ]);
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    instances: [instance],
+    friends: {
+      ...snapshot.friends,
+      packs: [
+        {
+          instance: "mundo",
+          owner: false,
+          invite: "tris1abc",
+          online: 0,
+          updated: null,
+          waiting: [],
+          missing: 0,
+          left_out: [],
+        },
+      ],
+    },
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ver alterações" }));
+  expect(screen.getByText("Lithium 0.15")).toBeTruthy();
+  const history = screen.getByRole("dialog", { name: "Alterações recebidas" });
+  fireEvent.click(within(history).getByRole("button", { name: "Fechar" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Configurações" }));
+  fireEvent.click(screen.getByRole("button", { name: "Criar atalho" }));
+  expect(await screen.findByText("tri --play mundo")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Adicionar ao menu" }));
+  const target = { instance: "mundo", join: null, name: null };
+  expect(api.setShortcut).toHaveBeenCalledWith(target, true);
+  expect(await screen.findByRole("button", { name: "Remover do menu" })).toBeTruthy();
 });
 
 test("mostra os prints e usa um como fundo", async () => {

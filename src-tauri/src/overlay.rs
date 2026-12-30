@@ -17,7 +17,7 @@ use gtk::{
 use libloading::Library;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, window::Color};
 
-use crate::{appimage, window};
+use crate::{appimage, shortcuts::shell_word, window};
 
 /// Argumento com que o atalho chama o launcher.
 pub const ARGUMENT: &str = "--overlay";
@@ -81,14 +81,9 @@ pub fn command() -> Option<String> {
         .get_or_init(|| {
             layer_shell()?;
             let program = appimage::file().or_else(|| std::env::current_exe().ok())?;
-            let program = program.display().to_string();
             // O compositor passa a linha a um shell.
-            let plain = |c: char| c.is_alphanumeric() || "/._-+".contains(c);
-            Some(if program.chars().all(plain) {
-                format!("{program} {ARGUMENT}")
-            } else {
-                format!("'{}' {ARGUMENT}", program.replace('\'', r"'\''"))
-            })
+            let program = shell_word(&program.display().to_string());
+            Some(format!("{program} {ARGUMENT}"))
         })
         .clone()
 }
