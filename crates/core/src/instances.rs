@@ -338,7 +338,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (a.id.as_str(), b.id.as_str()),
-            ("survival-são-joão", "survival-são-joão-2")
+            ("survival-sao-joao", "survival-sao-joao-2")
         );
         assert_eq!(a.memory_mb, Some(4096));
 
