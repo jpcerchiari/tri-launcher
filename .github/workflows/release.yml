@@ -69,6 +69,4 @@ jobs:
         if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          awk -v v="## ${TAG#v}" '$0 == v {on=1; next} /^## / {on=0} on' NOVIDADES.md > notas.md
-          gh release create "$TAG" --target "$GITHUB_SHA" --notes-file notas.md --generate-notes tri-launcher-linux-x86_64.AppImage* tri-launcher-linux-x86_64.tar.gz
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --generate-notes tri-launcher-linux-x86_64.AppImage* tri-launcher-linux-x86_64.tar.gz
