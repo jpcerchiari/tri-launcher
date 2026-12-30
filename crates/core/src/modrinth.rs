@@ -88,6 +88,8 @@ pub struct ProjectVersion {
     #[serde(default)]
     pub game_versions: Vec<String>,
     #[serde(default)]
+    pub loaders: Vec<String>,
+    #[serde(default)]
     pub changelog: Option<String>,
     #[serde(default)]
     pub dependencies: Vec<Dependency>,
@@ -237,21 +239,33 @@ impl Modrinth {
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        let mut projects = HashMap::new();
-        // Os ids vão no endereço, que tem tamanho limitado.
-        for ids in ids.chunks(200) {
-            let page: Vec<Details> = self
-                .get("projects", &[("ids", json!(ids).to_string())])
-                .await?;
-            projects.extend(
-                page.into_iter()
-                    .map(|project| (project.id.clone(), project)),
-            );
-        }
+        let projects = self.projects(&ids).await?;
         Ok(files
             .into_iter()
             .filter_map(|(hash, file)| Some((hash, projects.get(&file.project_id)?.clone())))
             .collect())
+    }
+
+    /// Projetos pelo ID. Os que não existem mais faltam.
+    pub async fn projects(&self, ids: &[&str]) -> Result<HashMap<String, Details>> {
+        let found: Vec<Details> = self.many("projects", ids).await?;
+        Ok(found.into_iter().map(|one| (one.id.clone(), one)).collect())
+    }
+
+    /// Versões pelo ID. As que não existem mais faltam.
+    pub async fn versions_by_id(&self, ids: &[&str]) -> Result<HashMap<String, ProjectVersion>> {
+        let found: Vec<ProjectVersion> = self.many("versions", ids).await?;
+        Ok(found.into_iter().map(|one| (one.id.clone(), one)).collect())
+    }
+
+    async fn many<T: DeserializeOwned>(&self, path: &str, ids: &[&str]) -> Result<Vec<T>> {
+        let mut found = Vec::new();
+        // Os ids vão no endereço, que tem tamanho limitado.
+        for ids in ids.chunks(200) {
+            let page: Vec<T> = self.get(path, &[("ids", json!(ids).to_string())]).await?;
+            found.extend(page);
+        }
+        Ok(found)
     }
 
     pub async fn version(&self, id: &str) -> Result<ProjectVersion> {
@@ -536,6 +550,7 @@ mod tests {
             version_type: kind.into(),
             changelog: None,
             game_versions: Vec::new(),
+            loaders: Vec::new(),
             dependencies: Vec::new(),
             files: Vec::new(),
         };

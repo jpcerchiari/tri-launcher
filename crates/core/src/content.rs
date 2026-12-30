@@ -28,11 +28,13 @@ use crate::{
     paths::{Paths, safe_join},
 };
 
+mod code;
 mod friend;
 mod live;
 pub mod performance;
 mod share;
 
+pub use code::{Code, Preview};
 pub use friend::{Choice, Entry, print_of};
 pub use live::{Outcome, Pending, Queued};
 pub use performance::{Level, Plan};

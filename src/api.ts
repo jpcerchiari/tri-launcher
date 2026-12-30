@@ -363,6 +363,33 @@ export const undoContent = (id: string) => invoke<void>("undo_content", { id });
 /** O que foi para o arquivo; `null` se a pessoa cancelar. */
 export const shareInstance = (id: string, configs: boolean) =>
   invoke<{ linked: number; copied: number } | null>("share_instance", { id, configs });
+export interface SharedCode {
+  code: string;
+  pack: string | null;
+  /** Itens no código, sem contar os do modpack. */
+  items: number;
+  /** Arquivos que não estão no Modrinth. */
+  left_out: string[];
+}
+export interface CodeItem {
+  kind: ProjectType;
+  title: string;
+  icon_url: string | null;
+  version_number: string;
+}
+export interface CodePreview {
+  name: string;
+  minecraft: string;
+  loader: LoaderKind | null;
+  pack: CodeItem | null;
+  items: CodeItem[];
+  /** Itens que saíram do Modrinth. */
+  missing: number;
+}
+export const shareCode = (id: string) => invoke<SharedCode>("share_code", { id });
+export const readCode = (code: string) => invoke<CodePreview>("read_code", { code });
+export const importCode = (code: string, biome: string) =>
+  invoke<string>("import_code", { code, biome });
 export const importInstance = () => invoke<string | null>("import_instance");
 export const installPack = (project: string, title: string) =>
   invoke<string>("install_pack", { project, title });

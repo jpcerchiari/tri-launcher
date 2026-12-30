@@ -141,3 +141,18 @@ export const commandGlyph = glyph(
     <path d="m7 9.5 2.8 2.5L7 14.5M12.5 14.5H17" />
   </>,
 );
+
+export const shareGlyphs = {
+  code: glyph(
+    <>
+      <rect {...soft} x="2.5" y="7" width="19" height="10" rx="2.2" />
+      <path d="M6.5 10v4M9.5 10v4M12 10v4M15 10v4M17.5 10v4" />
+    </>,
+  ),
+  file: glyph(
+    <>
+      <path {...soft} d="M6 3h8l4.5 4.5V21H6z" />
+      <path d="M14 3v4.5h4.5M9.5 13h5.5M9.5 16.5h5.5" />
+    </>,
+  ),
+};

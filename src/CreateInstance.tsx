@@ -9,6 +9,7 @@ import {
   versions,
 } from "./api";
 import { loaderGlyphs } from "./glyphs";
+import { ImportCode } from "./ImportCode";
 import { loaderNames } from "./names";
 import { Scene } from "./Scene";
 import { type BiomeName, biomeNames, biomeOf, biomes } from "./scene";
@@ -75,6 +76,7 @@ export function CreateInstance(props: {
   const [version, setVersion] = useState<string | null>(null);
   const [kind, setKind] = useState<LoaderKind | "">("");
   const [chosenBiome, setBiome] = useState<BiomeName | null>(null);
+  const [coding, setCoding] = useState(false);
   const [busy, setBusy] = useState<"create" | "import" | null>(null);
 
   useEffect(() => {
@@ -125,6 +127,7 @@ export function CreateInstance(props: {
     );
   };
 
+  if (coding) return <ImportCode {...props} />;
   return (
     <Studio
       label="Nova instância"
@@ -176,19 +179,30 @@ export function CreateInstance(props: {
           >
             {busy === "create" ? "Criando…" : "Criar"}
           </Button>
-          <Button
-            variant="glass"
-            className="tabular-nums"
-            title="Importar uma instância no formato .mrpack"
-            disabled={busy !== null}
-            onClick={() => start("import")}
-          >
-            {busy !== "import"
-              ? "Importar arquivo"
-              : progress && progress.done < progress.total
-                ? `${progress.done} de ${progress.total}`
-                : "Importando…"}
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="glass"
+              className="px-1"
+              title="Importar uma instância com o código de um amigo"
+              disabled={busy !== null}
+              onClick={() => setCoding(true)}
+            >
+              Usar código
+            </Button>
+            <Button
+              variant="glass"
+              className="px-1 tabular-nums"
+              title="Importar uma instância no formato .mrpack"
+              disabled={busy !== null}
+              onClick={() => start("import")}
+            >
+              {busy !== "import"
+                ? "Importar arquivo"
+                : progress && progress.done < progress.total
+                  ? `${progress.done} de ${progress.total}`
+                  : "Importando…"}
+            </Button>
+          </div>
         </form>
       }
     >

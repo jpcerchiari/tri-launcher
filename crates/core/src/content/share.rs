@@ -24,7 +24,7 @@ use crate::{
 };
 
 /// Pastas cujos arquivos costumam estar no Modrinth.
-const CONTENT: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
+pub(super) const CONTENT: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
 /// O que os mods e modpacks leem. Mundos, prints e servidores ficam de fora.
 const CONFIGS: [&str; 7] = [
     "config",

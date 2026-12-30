@@ -5,7 +5,7 @@ use launcher_core::{
     bedrock::{self, Bedrock, Imported},
     config::GameConfig,
     content::{
-        Entry, Level, Outcome, Pending, Plan, Shared, State as ContentState,
+        Code, Entry, Level, Outcome, Pending, Plan, Preview, Shared, State as ContentState,
         Update as ContentUpdate,
     },
     crash::{Fix, Problem},
@@ -668,6 +668,37 @@ pub async fn import_instance(app: AppHandle, state: State<'_, AppState>) -> Repl
         .map_err(text)?;
     games::changed(&app);
     Ok(Some(instance.id))
+}
+
+/// Descreve a instância em um código de uma linha.
+#[tauri::command]
+pub async fn share_code(state: State<'_, AppState>, id: String) -> Reply<Code> {
+    state.content.share_code(&id).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn read_code(state: State<'_, AppState>, code: String) -> Reply<Preview> {
+    state.content.read_code(&code).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn import_code(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    code: String,
+    biome: String,
+) -> Reply<String> {
+    let config = state.config().map_err(text)?;
+    let send = games::reporter(&app, IMPORT);
+    let mut instance = state
+        .content
+        .import_code(&code, &config, &|p| send("content", p))
+        .await
+        .map_err(text)?;
+    instance.biome = Some(biome);
+    state.instances.save(&instance).map_err(text)?;
+    games::changed(&app);
+    Ok(instance.id)
 }
 
 #[tauri::command(async)]

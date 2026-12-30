@@ -42,6 +42,15 @@ Requer um sistema com glibc 2.39 ou mais novo, como Arch, Omarchy, Fedora 40 ou 
 O launcher verifica atualizações ao abrir e a cada 6 horas e as instala automaticamente. Para isso,
 deve estar em uma pasta com permissão de escrita; nas outras, ele apenas notifica.
 
+## Compartilhar uma instância
+
+Na instância, em Configurações, "Compartilhar" oferece duas formas:
+
+- **Código:** uma linha com a versão do jogo, o loader e a versão exata de cada mod, resource pack e
+  shader do Modrinth. Não expira nem depende de um servidor do launcher. Para usar, selecione "Nova
+  instância" e "Usar código".
+- **Arquivo:** um `.mrpack`, que inclui também as configurações e o que não está no Modrinth.
+
 ## Painel sobre o jogo (experimental)
 
 Instala conteúdo e mostra os amigos por cima do Minecraft, até em tela cheia. Funciona no Hyprland, no Sway e no KDE com

@@ -49,6 +49,8 @@ pub enum Error {
     #[error("{0}")]
     Update(&'static str),
     #[error("{0}")]
+    ShareCode(&'static str),
+    #[error("{0}")]
     Friends(&'static str),
     #[error("o arquivo não contém pacotes ou mundos do Bedrock")]
     NotBedrockContent,

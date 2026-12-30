@@ -380,6 +380,7 @@ test("mostra servidores com jogadores e entra direto pela instância certa", asy
 test("importa e compartilha uma instância", async () => {
   vi.mocked(api.versions).mockResolvedValue({ versions: [] });
   vi.mocked(api.importInstance).mockResolvedValue("mundo");
+  vi.mocked(api.shareCode).mockRejectedValue("Falha de conexão.");
   vi.mocked(api.shareInstance).mockResolvedValue({ linked: 3, copied: 1 });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Nova instância" }));
@@ -391,10 +392,58 @@ test("importa e compartilha uma instância", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
   fireEvent.click(await screen.findByRole("tab", { name: "Configurações" }));
   fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Arquivo" }));
   fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(screen.getByRole("button", { name: "Exportar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Exportar arquivo" }));
   expect(await screen.findByText(/Um item não está/)).toBeTruthy();
   expect(api.shareInstance).toHaveBeenCalledWith("mundo", false);
+});
+
+test("compartilha e importa por código", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  vi.mocked(api.versions).mockResolvedValue({ versions: [] });
+  vi.mocked(api.shareCode).mockResolvedValue({
+    code: "tri1abc",
+    pack: null,
+    items: 2,
+    left_out: ["meu.jar"],
+  });
+  vi.mocked(api.readCode).mockRejectedValueOnce("Código inválido.");
+  vi.mocked(api.importCode).mockResolvedValue("mundo");
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Configurações" }));
+  fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+  expect(await screen.findByText(/1 arquivo fora do Modrinth/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Copiar código" }));
+  expect(await screen.findByText("Código copiado")).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith("tri1abc");
+  cleanup();
+
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nova instância" }));
+  fireEvent.click(screen.getByRole("button", { name: "Usar código" }));
+  const field = screen.getByLabelText("Código");
+  const install = () => screen.getByRole<HTMLButtonElement>("button", { name: "Instalar" });
+  fireEvent.change(field, { target: { value: "errado" } });
+  expect(await screen.findByText("Código inválido.")).toBeTruthy();
+  expect(install().disabled).toBe(true);
+  vi.mocked(api.readCode).mockResolvedValue({
+    name: "Do amigo",
+    minecraft: "1.21.1",
+    loader: "fabric",
+    pack: null,
+    items: [{ kind: "mod", title: "Sodium", icon_url: null, version_number: "1.0" }],
+    missing: 1,
+  });
+  fireEvent.change(field, { target: { value: " tri1abc " } });
+  expect(await screen.findByText("Sodium")).toBeTruthy();
+  expect(screen.getByText(/1 item não está mais disponível/)).toBeTruthy();
+  fireEvent.click(install());
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(api.importCode).toHaveBeenCalledWith("tri1abc", expect.any(String));
 });
 
 test("mostra os prints e usa um como fundo", async () => {

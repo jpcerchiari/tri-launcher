@@ -14,13 +14,13 @@ import {
   readLog,
   setBackground,
   setBiome,
-  shareInstance,
   shotUrl,
   updateInstance,
 } from "../api";
 import { Landscapes } from "../CreateInstance";
 import { Performance, levels } from "../Performance";
 import { PlaceList } from "../Places";
+import { ShareInstance } from "../ShareInstance";
 import { Problems } from "../Problems";
 import { levelGlyphs } from "../glyphs";
 import { biomeFor } from "../scene";
@@ -165,82 +165,6 @@ function Background(props: { instance: Instance; busy: boolean; run: Run }) {
   );
 }
 
-/** Gera o arquivo que um amigo abre para ter a mesma instância. */
-function ShareDialog(props: { instance: Instance; onClose: () => void }) {
-  const { instance, onClose } = props;
-  const [configs, setConfigs] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [done, setDone] = useState<Awaited<ReturnType<typeof shareInstance>>>(null);
-
-  const share = async () => {
-    setBusy(true);
-    setFailure(null);
-    try {
-      setDone(await shareInstance(instance.id, configs));
-    } catch (e) {
-      setFailure(String(e));
-    }
-    setBusy(false);
-  };
-
-  return (
-    <Dialog
-      title={done ? "Instância exportada" : `Compartilhar “${instance.name}”`}
-      onClose={onClose}
-    >
-      {done ? (
-        <p role="status" className="mb-5 text-sm text-muted">
-          Para importar no Tri Launcher, selecione Nova instância e Importar arquivo. O formato
-          .mrpack também é compatível com outros launchers.
-          {done.copied > 0 &&
-            ` ${done.copied === 1 ? "Um item não está" : `${done.copied} itens não estão`} no Modrinth e ${done.copied === 1 ? "foi incluído" : "foram incluídos"} no arquivo.`}
-        </p>
-      ) : (
-        <>
-          <p className="mb-4 text-sm text-muted">
-            O arquivo inclui a versão do jogo, mods, resource packs e shaders. Mundos, servidores e
-            capturas de tela não são incluídos.
-          </p>
-          <label className="mb-5 flex items-start gap-2 text-[13px]">
-            <input
-              type="checkbox"
-              className="mt-0.5 accent-accent"
-              checked={configs}
-              onChange={(e) => setConfigs(e.target.checked)}
-            />
-            <span>
-              Incluir configurações do jogo e dos mods
-              <span className="block text-xs text-muted">
-                Podem conter dados sensíveis, como senhas salvas por mods.
-              </span>
-            </span>
-          </label>
-        </>
-      )}
-      {failure && (
-        <p role="alert" className="mb-4 text-[13px] text-danger">
-          Não deu certo: {failure}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        {done ? (
-          <Button variant="primary" onClick={onClose}>
-            Fechar
-          </Button>
-        ) : (
-          <>
-            <Button onClick={onClose}>Cancelar</Button>
-            <Button variant="primary" disabled={busy} onClick={() => void share()}>
-              {busy ? "Exportando…" : "Exportar"}
-            </Button>
-          </>
-        )}
-      </div>
-    </Dialog>
-  );
-}
-
 const tabs = [
   { value: "content", label: "Conteúdo" },
   { value: "places", label: "Mundos" },
@@ -362,7 +286,7 @@ export function InstanceDetail(props: {
         />
       )}
       {confirming === "share" && (
-        <ShareDialog instance={instance} onClose={() => setConfirming(null)} />
+        <ShareInstance instance={instance} onClose={() => setConfirming(null)} />
       )}
       {confirming === "delete" && (
         <Dialog title={`Excluir “${instance.name}”?`} onClose={() => setConfirming(null)}>
