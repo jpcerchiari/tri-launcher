@@ -316,6 +316,8 @@ export type Fix =
   | { kind: "remove"; path: string; title: string }
   | { kind: "memory"; mb: number }
   | { kind: "resetargs" }
+  | { kind: "disable"; paths: string[]; title: string }
+  | { kind: "search" }
   | { kind: "undo" };
 
 export interface Problem {
@@ -331,7 +333,7 @@ export type Update =
 
 export interface Progress {
   id: string;
-  stage: "java" | "game" | "loader" | "assets" | "content" | "engine" | "bedrock";
+  stage: "java" | "game" | "loader" | "assets" | "content" | "search" | "engine" | "bedrock";
   done: number;
   total: number;
   bytes: number;

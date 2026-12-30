@@ -316,6 +316,26 @@ impl Content {
         self.commit(self.instances.get(id)?, old, new, change).await
     }
 
+    /// Desativa mods que impedem o jogo de abrir.
+    pub async fn disable(&self, id: &str, paths: &[String]) -> Result<()> {
+        let old = self.state(id)?;
+        let mut new = old.clone();
+        for item in new
+            .items
+            .iter_mut()
+            .filter(|item| paths.contains(&item.path))
+        {
+            item.can_switch()?;
+            item.disabled = true;
+        }
+        let change = Change::default();
+        self.commit(self.instances.get(id)?, old, new, change).await
+    }
+
+    pub(crate) fn instances(&self) -> &Instances {
+        &self.instances
+    }
+
     /// Projeto de cada arquivo em uso, pelo SHA-1. Os do modpack não guardam o
     /// seu.
     async fn projects(&self, state: &State) -> Result<HashMap<String, String>> {

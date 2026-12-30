@@ -599,6 +599,20 @@ test("cria atalhos e mostra o que o modpack compartilhado mudou", async () => {
   expect(await screen.findByRole("button", { name: "Remover do menu" })).toBeTruthy();
 });
 
+test("procura o mod que impede o jogo de abrir", async () => {
+  vi.mocked(api.fixProblem).mockResolvedValue();
+  vi.mocked(api.snapshot).mockResolvedValue({
+    ...snapshot,
+    instances: [instance],
+    problems: { mundo: [{ text: "O jogo fechou.", fixes: [{ kind: "search" }] }] },
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver soluções" }));
+  fireEvent.click(screen.getByRole("button", { name: "Encontrar o mod com problema" }));
+  expect(api.fixProblem).toHaveBeenCalledWith("mundo", { kind: "search" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("leva a instância para outra versão do Minecraft", async () => {
   vi.mocked(api.versions).mockResolvedValue({
     versions: [

@@ -955,9 +955,17 @@ pub async fn fix_problem(
     id: String,
     fix: Fix,
 ) -> Reply<()> {
+    if fix == Fix::Search {
+        games::search(&app, id);
+        return Ok(());
+    }
     {
         let _reservation = reserve(&app, &id)?;
         match &fix {
+            Fix::Search => {}
+            Fix::Disable { paths, .. } => {
+                state.content.disable(&id, paths).await.map_err(text)?;
+            }
             Fix::Install { project, .. } => {
                 let send = games::reporter(&app, &id);
                 state

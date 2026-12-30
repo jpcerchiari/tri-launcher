@@ -60,6 +60,13 @@ retransmissor público do [iroh](https://www.iroh.computer), então os participa
 outros. O retransmissor vê os IPs, mas não o conteúdo. Mods de fora do Modrinth só são instalados com a
 aprovação de cada um. Configurações dos mods não são compartilhadas.
 
+## Encontrar o mod com problema
+
+Quando o jogo não abre e o log não diz por quê, "Ver soluções" oferece "Encontrar o mod com
+problema". O jogo abre e fecha sozinho, com menos mods a cada teste, até sobrar o culpado ou a dupla
+que não funciona junta: cerca de 13 testes para 300 mods. Os testes usam uma cópia sem os mundos, e a
+instância só muda se a correção for aceita.
+
 ## Trocar a versão do Minecraft
 
 "Trocar versão", nas configurações da instância, cria uma cópia em um Minecraft mais novo. Antes, a

@@ -13,7 +13,7 @@ use launcher_core::{
     bedrock::Engine,
     bedrock_engine::{Managed, Step, error_line},
     crash::{self, Exit, Fix, Problem},
-    discord,
+    culprit, discord,
     download::{Check, Progress},
     friends,
     install::{Installed, Stage, install, manifest},
@@ -300,6 +300,31 @@ pub fn play(app: &AppHandle, id: String, join: Option<Join>) {
     });
 }
 
+/// Procura o mod que impede o jogo de abrir.
+pub fn search(app: &AppHandle, id: String) {
+    run(app, id, |app, id, _stop| async move {
+        let state = app.state::<AppState>();
+        let session = session(&state).await?;
+        let instance = state.instances.get(&id)?;
+        let installed = prepare(&app, &instance).await?;
+        let send = reporter(&app, &id);
+        let report = culprit::investigate(
+            &state.content,
+            &instance,
+            &installed,
+            &state.paths,
+            &session,
+            &options(&state, &instance, None)?,
+            &|progress| send("search", progress),
+        )
+        .await?;
+        Ok(Some(Failure {
+            message: report.message,
+            problems: report.problems,
+        }))
+    });
+}
+
 pub fn apply_config(app: &AppHandle, id: String) {
     run(app, id, |app, id, _stop| async move {
         let state = app.state::<AppState>();
@@ -450,13 +475,7 @@ async fn play_installed(
 ) -> Result<Option<Failure>> {
     let state = app.state::<AppState>();
     let id = &instance.id;
-    let options = Options {
-        game_dir: state.instances.game_dir(id)?,
-        memory_mb: instance.memory_mb,
-        jvm_args: instance.jvm_args.clone(),
-        demo: demo(),
-        join,
-    };
+    let options = options(&state, instance, join)?;
     let detail = match &instance.loader {
         Some(loader) => format!("Minecraft {} com {}", instance.version, loader.kind.name()),
         None => format!("Minecraft {}", instance.version),
@@ -511,15 +530,14 @@ async fn play_installed(
         // Um mundo já aberto em um Minecraft mais novo não volta para o antigo.
         Some(version) if version == instance.version => {
             if problems.is_empty() {
-                problems.push(Problem {
-                    text: GENERIC.to_owned(),
-                    fixes: Vec::new(),
-                    outside: false,
-                });
+                problems.push(unknown());
             }
             problems[0].fixes.insert(0, Fix::Undo);
         }
         _ => {}
+    }
+    if failed && !opened && problems.iter().all(|problem| problem.fixes.is_empty()) {
+        offer_search(&options, &mut problems);
     }
     Ok(if let Some(first) = problems.first() {
         Some(Failure {
@@ -531,6 +549,37 @@ async fn play_installed(
     } else {
         Some(GENERIC.into())
     })
+}
+
+fn options(state: &AppState, instance: &Instance, join: Option<Join>) -> Result<Options> {
+    Ok(Options {
+        game_dir: state.instances.game_dir(&instance.id)?,
+        memory_mb: instance.memory_mb,
+        jvm_args: instance.jvm_args.clone(),
+        demo: demo(),
+        join,
+    })
+}
+
+fn unknown() -> Problem {
+    Problem {
+        text: GENERIC.to_owned(),
+        fixes: Vec::new(),
+        outside: false,
+    }
+}
+
+/// Quando o log não aponta uma correção, oferece testar com menos mods.
+fn offer_search(options: &Options, problems: &mut Vec<Problem>) {
+    if problems.iter().any(|problem| problem.outside)
+        || crash::mod_ids(&options.game_dir).is_empty()
+    {
+        return;
+    }
+    if problems.is_empty() {
+        problems.push(unknown());
+    }
+    problems[0].fixes.push(Fix::Search);
 }
 
 /// Aviso de que a mudança que impedia o jogo de abrir foi desfeita.

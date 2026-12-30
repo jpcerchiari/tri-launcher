@@ -19,6 +19,7 @@ const stages = {
   loader: "Instalando o loader",
   assets: "Baixando os recursos",
   content: "Baixando conteúdo",
+  search: "Procurando o mod com problema, teste",
   engine: "Baixando componentes do Bedrock",
   bedrock: "Instalando o Bedrock",
 };
@@ -60,7 +61,9 @@ export function StatusLine(props: { data: Snapshot; id: string; progress?: Progr
   if (!progress || progress.done === progress.total) return <>Preparando…</>;
   return (
     <>
-      {stages[progress.stage]}: {progress.done} de {progress.total}
+      {stages[progress.stage]}
+      {progress.stage === "search" ? " " : ": "}
+      {progress.done} de {progress.total}
     </>
   );
 }

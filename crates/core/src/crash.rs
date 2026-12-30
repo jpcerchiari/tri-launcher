@@ -45,6 +45,13 @@ pub enum Fix {
         mb: u32,
     },
     ResetArgs,
+    /// Desativa um mod e os que dependem dele.
+    Disable {
+        paths: Vec<String>,
+        title: String,
+    },
+    /// Procura o mod que impede o jogo de abrir, testando com menos mods.
+    Search,
     /// Desfaz a última atualização de conteúdo.
     Undo,
 }
@@ -137,23 +144,46 @@ pub async fn diagnose(
 
 /// O jogo passou do carregamento: o som é a última parte antes do menu.
 pub fn opened(output: &[String], game_dir: &Path, started: SystemTime) -> bool {
-    let reached = |line: &str| {
-        [
-            "Sound engine started",
-            "Error starting SoundSystem",
-            "Starting up SoundSystem",
-        ]
-        .iter()
-        .any(|mark| line.contains(mark))
-    };
-    if output.iter().any(|line| reached(line)) {
+    if menu(output.iter().map(String::as_str)) {
         return true;
     }
     let file = game_dir.join("logs/latest.log");
     fs::metadata(&file)
         .and_then(|data| data.modified())
         .is_ok_and(|changed| changed >= started)
-        && read_end(&file).lines().any(reached)
+        && menu(read_end(&file).lines())
+}
+
+fn menu<'a>(lines: impl Iterator<Item = &'a str>) -> bool {
+    let (mut sound, mut old_forge, mut loaded) = (false, false, false);
+    for line in lines {
+        sound |= [
+            "Sound engine started",
+            "Error starting SoundSystem",
+            "Starting up SoundSystem",
+            // Sem placa de som, os anteriores não aparecem.
+            "gui.png-atlas",
+        ]
+        .iter()
+        .any(|mark| line.contains(mark));
+        old_forge |= line.contains("Forge Mod Loader version ");
+        loaded |= line.contains("Forge Mod Loader has successfully loaded");
+    }
+    // O Forge antigo ainda carrega os mods depois do som.
+    sound && (!old_forge || loaded)
+}
+
+/// Se o loader recusou os mods, os pares de quem precisa e do que falta.
+pub(crate) fn refused(output: &[String]) -> Option<Vec<(String, String)>> {
+    let mut found = BTreeSet::new();
+    for line in output {
+        dependencies(line, &mut found);
+    }
+    let needs = found.iter().filter_map(|cause| match cause {
+        Cause::Missing { id, by } | Cause::Version { by, id, .. } => Some((by.clone(), id.clone())),
+        _ => None,
+    });
+    (!found.is_empty()).then(|| needs.collect())
 }
 
 /// Identificadores dos mods na pasta do jogo.
