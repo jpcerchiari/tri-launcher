@@ -233,6 +233,7 @@ fn main() {
             commands::ui_ready,
             commands::check_update,
             commands::set_friends,
+            commands::set_hide_ip,
             commands::add_friend,
             commands::accept_friend,
             commands::remove_friend,

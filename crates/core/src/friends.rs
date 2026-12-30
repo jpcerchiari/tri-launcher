@@ -153,6 +153,8 @@ struct Contact {
 #[serde(default)]
 struct Saved {
     enabled: bool,
+    /// Conecta só pelo retransmissor, para os amigos não verem o IP.
+    hide_ip: bool,
     key: Option<String>,
     contacts: Vec<Contact>,
     /// Removidos e recusados, que não podem pedir de novo.
@@ -184,6 +186,7 @@ pub struct Friend {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct View {
     pub enabled: bool,
+    pub hide_ip: bool,
     pub code: Option<String>,
     pub friends: Vec<Friend>,
     /// Instância cujo mundo está aberto para os amigos.
@@ -359,6 +362,7 @@ impl Friends {
         let hosted = self.0.hosted.lock().unwrap();
         View {
             enabled: saved.enabled,
+            hide_ip: saved.hide_ip,
             code: secret(&saved).map(|key| code_of(key.public())),
             friends: saved
                 .contacts
@@ -402,17 +406,35 @@ impl Friends {
         Ok(())
     }
 
+    /// Troca entre a conexão direta e a que não revela o IP. Quem está em um
+    /// mundo pela conexão atual é desconectado.
+    pub async fn hide_ip(&self, hide: bool) -> Result<()> {
+        if self.saved().hide_ip == hide {
+            return Ok(());
+        }
+        self.change(|saved| saved.hide_ip = hide)?;
+        self.stop().await;
+        self.start().await?;
+        self.tell(Event::Changed);
+        Ok(())
+    }
+
     /// Conecta, se o recurso está ativado.
     pub async fn start(&self) -> Result<()> {
         let mut active = self.0.active.lock().await;
-        let key = {
+        let (key, network) = {
             let saved = self.saved();
-            secret(&saved).filter(|_| saved.enabled)
+            let network = if saved.hide_ip {
+                &self.0.hidden
+            } else {
+                &self.0.network
+            };
+            (secret(&saved).filter(|_| saved.enabled), network)
         };
         let (Some(key), None) = (key, active.as_ref()) else {
             return Ok(());
         };
-        let endpoint = (self.0.network)()
+        let endpoint = network()
             .secret_key(key)
             .alpns(vec![ALPN.to_vec()])
             .bind()
@@ -1115,6 +1137,37 @@ mod tests {
         let file = leo.dir.path().join("friends.json");
         let mode = fs::metadata(file).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_address_can_be_hidden_from_friends() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("friends.json");
+        let open = || {
+            let me = Box::new(|| Card {
+                name: "Ana".into(),
+                uuid: None,
+            });
+            Friends::new(path.clone(), me, Box::new(|_| ())).unwrap()
+        };
+        let sockets = |friends: &Friends| {
+            let endpoint = friends.0.endpoint.lock().unwrap().clone().unwrap();
+            endpoint.bound_sockets().len()
+        };
+        let friends = open();
+        friends.enable().await.unwrap();
+        let code = friends.view().code;
+        assert!(sockets(&friends) > 0);
+        friends.hide_ip(true).await.unwrap();
+        assert_eq!(sockets(&friends), 0);
+        // O código não muda, e a escolha vale nas próximas aberturas.
+        assert_eq!(friends.view().code, code);
+        friends.stop().await;
+        let friends = open();
+        friends.start().await.unwrap();
+        assert!(friends.view().hide_ip);
+        assert_eq!(sockets(&friends), 0);
+        friends.stop().await;
     }
 
     #[tokio::test]

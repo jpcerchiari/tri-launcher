@@ -180,6 +180,8 @@ export interface SharedPack {
 
 export interface FriendsView {
   enabled: boolean;
+  /** Conecta pelo retransmissor, sem mostrar o IP aos amigos. */
+  hide_ip: boolean;
   /** O código que se passa aos amigos. */
   code: string | null;
   friends: Friend[];
@@ -514,6 +516,7 @@ export const setBiome = (id: string, biome: string) =>
 export const closeOverlay = () => invoke<void>("close_overlay");
 export const showLauncher = () => invoke<void>("show_launcher");
 export const setFriends = (enabled: boolean) => invoke<void>("set_friends", { enabled });
+export const setHideIp = (hide: boolean) => invoke<void>("set_hide_ip", { hide });
 export const addFriend = (code: string) => invoke<void>("add_friend", { code });
 export const acceptFriend = (id: string) => invoke<void>("accept_friend", { id });
 export const removeFriend = (id: string) => invoke<void>("remove_friend", { id });

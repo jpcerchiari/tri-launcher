@@ -583,6 +583,15 @@ pub async fn show_launcher(app: AppHandle) -> Reply<()> {
     Ok(())
 }
 
+/// Usa a conexão que não revela o IP aos amigos.
+#[tauri::command]
+pub async fn set_hide_ip(state: State<'_, AppState>, hide: bool) -> Reply<()> {
+    if state.games.any_running() {
+        return Err("Feche o jogo antes de continuar.".into());
+    }
+    state.friends.hide_ip(hide).await.map_err(text)
+}
+
 #[tauri::command]
 pub async fn set_friends(state: State<'_, AppState>, enabled: bool) -> Reply<()> {
     let done = if enabled {

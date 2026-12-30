@@ -1,7 +1,7 @@
 //! Um amigo sem interface, para testar o launcher pela rede de verdade.
 //!
 //! `friend PASTA [CÓDIGO]` aceita todo pedido e tenta entrar nos mundos
-//! abertos. Com `INSTANCE` e `PORT`, mostra um mundo da instância na porta.
+//! abertos. `HIDE` oculta o IP. Com `INSTANCE` e `PORT`, mostra um mundo da instância na porta.
 
 use std::{path::PathBuf, time::Duration};
 
@@ -26,6 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }),
         Box::new(|event| println!("{event:?}")),
     )?;
+    friends.hide_ip(std::env::var_os("HIDE").is_some()).await?;
     friends.enable().await?;
     println!("código {}", friends.view().code.unwrap_or_default());
     if let Some(code) = args.next() {

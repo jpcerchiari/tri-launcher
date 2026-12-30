@@ -7,12 +7,13 @@ import {
   addFriend,
   removeFriend,
   setFriends,
+  setHideIp,
 } from "../api";
 import { HeroText } from "../Hero";
 import { JoinFriend, describeWorld, nameOf } from "../JoinFriend";
 import { Portrait } from "../Player";
 import { useSkin } from "../skins";
-import { Button } from "../ui";
+import { Button, Choice, Dialog } from "../ui";
 import type { Run } from "../useLauncher";
 
 export function statusOf({ bond, online, world }: Friend) {
@@ -114,6 +115,29 @@ function AddFriend({ run }: { run: Run }) {
   );
 }
 
+/** Conexão direta ou pelo retransmissor. */
+function Connection({ data, run }: { data: Snapshot; run: Run }) {
+  const { hide_ip } = data.friends;
+  return (
+    <div role="radiogroup" aria-label="Conexão" className="grid gap-3 text-text sm:grid-cols-2">
+      <Choice
+        group="connection"
+        label="Direta"
+        hint="Menor ping. Seus amigos podem ver seu endereço IP."
+        checked={!hide_ip}
+        onChange={() => void run(setHideIp(false))}
+      />
+      <Choice
+        group="connection"
+        label="IP oculto"
+        hint="Seus amigos não veem seu endereço IP. O ping pode aumentar."
+        checked={hide_ip}
+        onChange={() => void run(setHideIp(true))}
+      />
+    </div>
+  );
+}
+
 /** Amigos online e os mundos que eles abriram. */
 export function Friends(props: { data: Snapshot; run: Run; progress?: Progress }) {
   const { data, run } = props;
@@ -121,6 +145,8 @@ export function Friends(props: { data: Snapshot; run: Run; progress?: Progress }
   const [chosen, setChosen] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [connection, setConnection] = useState(false);
+  const playing = Object.values(data.status).includes("running");
 
   if (!enabled) {
     return (
@@ -129,7 +155,10 @@ export function Friends(props: { data: Snapshot; run: Run; progress?: Progress }
           title="Jogue com amigos"
           detail="Entre no mundo de um amigo com um clique, em qualquer versão do Minecraft, com os mesmos mods e sem configurar o roteador."
         />
-        <div className="mt-7">
+        <div className="mt-6 max-w-2xl">
+          <Connection data={data} run={run} />
+        </div>
+        <div className="mt-6">
           <Button
             variant="primary"
             className="display h-12 px-9 text-[17px]"
@@ -144,8 +173,8 @@ export function Friends(props: { data: Snapshot; run: Run; progress?: Progress }
         </div>
         <p className="mt-5 max-w-2xl text-[13px] text-white/75">
           Seus amigos veem quando você está online e podem entrar nos mundos que você abrir para
-          LAN. Como a conexão é direta, eles também podem ver seu endereço IP. Servidores públicos
-          do projeto iroh ajudam os computadores a se encontrar.
+          LAN. Servidores públicos do projeto iroh ajudam os computadores a se encontrar e, com o IP
+          oculto, retransmitem o jogo sem ter acesso ao conteúdo.
         </p>
       </div>
     );
@@ -258,12 +287,32 @@ export function Friends(props: { data: Snapshot; run: Run; progress?: Progress }
         <Button
           variant="glass"
           className="h-12 px-5"
+          disabled={playing}
+          title={playing ? "Feche o jogo para trocar a conexão" : undefined}
+          onClick={() => setConnection(true)}
+        >
+          {data.friends.hide_ip ? "IP oculto" : "Conexão direta"}
+        </Button>
+        <Button
+          variant="glass"
+          className="h-12 px-5"
           title="Ficar invisível e desconectar dos amigos"
           onClick={() => void run(setFriends(false))}
         >
           Desativar
         </Button>
       </div>
+      {connection && (
+        <Dialog title="Conexão com os amigos" onClose={() => setConnection(false)}>
+          <Connection data={data} run={run} />
+          <p className="mt-4 text-[13px] text-muted">
+            O IP de um amigo só fica oculto se ele também escolher essa opção.
+          </p>
+          <div className="mt-5 flex justify-end">
+            <Button onClick={() => setConnection(false)}>Fechar</Button>
+          </div>
+        </Dialog>
+      )}
       {joining && friend?.world && (
         <JoinFriend
           friend={friend}

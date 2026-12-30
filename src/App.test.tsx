@@ -71,7 +71,7 @@ const snapshot: api.Snapshot = {
   seen_version: "0.2.0",
   can_update: true,
   in_menu: null,
-  friends: { enabled: false, code: null, friends: [], hosting: null, packs: [] },
+  friends: { enabled: false, hide_ip: false, code: null, friends: [], hosting: null, packs: [] },
   overlay: null,
   update: { state: "none" },
 };
@@ -599,6 +599,19 @@ test("cria atalhos e mostra o que o modpack compartilhado mudou", async () => {
   expect(await screen.findByRole("button", { name: "Remover do menu" })).toBeTruthy();
 });
 
+test("oculta o IP na conexão com os amigos", async () => {
+  vi.mocked(api.setHideIp).mockResolvedValue();
+  const friends = { ...snapshot.friends, enabled: true, code: "tri-meu" };
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, friends });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Amigos" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Conexão direta" }));
+  const hidden = screen.getByRole("radio", { name: "IP oculto" }) as HTMLInputElement;
+  expect(hidden.checked).toBe(false);
+  fireEvent.click(hidden);
+  expect(api.setHideIp).toHaveBeenCalledWith(true);
+});
+
 test("procura o mod que impede o jogo de abrir", async () => {
   vi.mocked(api.fixProblem).mockResolvedValue();
   vi.mocked(api.snapshot).mockResolvedValue({
@@ -818,7 +831,14 @@ test("aceita um pedido e adiciona um amigo pelo código", async () => {
   const received = { ...friend, id: "leo", name: "Leo", bond: "received" as const, world: null };
   vi.mocked(api.snapshot).mockResolvedValue({
     ...snapshot,
-    friends: { enabled: true, code: "tri-meu", friends: [received], hosting: null, packs: [] },
+    friends: {
+      enabled: true,
+      hide_ip: false,
+      code: "tri-meu",
+      friends: [received],
+      hosting: null,
+      packs: [],
+    },
   });
   vi.mocked(api.addFriend).mockResolvedValue();
   render(<App />);
@@ -834,7 +854,14 @@ test("entra no mundo do amigo só depois de mostrar os mods que vêm dele", asyn
   vi.mocked(api.snapshot).mockResolvedValue({
     ...snapshot,
     can_play: true,
-    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: null, packs: [] },
+    friends: {
+      enabled: true,
+      hide_ip: false,
+      code: "tri-meu",
+      friends: [friend],
+      hosting: null,
+      packs: [],
+    },
   });
   vi.mocked(api.friendEntry).mockResolvedValue({
     world,
@@ -861,7 +888,14 @@ test("entra com a própria instância quando os mods são os mesmos", async () =
     ...snapshot,
     can_play: true,
     instances: [instance],
-    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: null, packs: [] },
+    friends: {
+      enabled: true,
+      hide_ip: false,
+      code: "tri-meu",
+      friends: [friend],
+      hosting: null,
+      packs: [],
+    },
   });
   vi.mocked(api.friendEntry).mockResolvedValue({
     world,
@@ -890,7 +924,14 @@ test("o painel sobre o jogo mostra os amigos e entra no mundo escolhido", async 
     can_play: true,
     instances: [instance, playing],
     status: { outra: "running" },
-    friends: { enabled: true, code: "tri-meu", friends: [friend], hosting: "outra", packs: [] },
+    friends: {
+      enabled: true,
+      hide_ip: false,
+      code: "tri-meu",
+      friends: [friend],
+      hosting: "outra",
+      packs: [],
+    },
   });
   vi.mocked(api.closeOverlay).mockResolvedValue();
   vi.mocked(api.play).mockResolvedValue();
