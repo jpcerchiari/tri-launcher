@@ -30,7 +30,9 @@ const kinds = Object.keys(loaderNames) as LoaderKind[];
 const slug = (name: string) =>
   name
     .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .split(/[^a-z0-9]+/)
     .filter(Boolean)
     .join("-")
     .slice(0, 48) || "instancia";

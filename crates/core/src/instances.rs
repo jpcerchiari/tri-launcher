@@ -263,10 +263,32 @@ impl Instances {
     }
 }
 
+/// Letra sem acento. O Java não abre pastas com acentos quando o sistema não
+/// usa UTF-8.
+fn plain(letter: char) -> char {
+    match letter {
+        'à'..='å' | 'ā' | 'ă' | 'ą' => 'a',
+        'ç' | 'ć' | 'č' => 'c',
+        'è'..='ë' | 'ē' | 'ę' | 'ě' => 'e',
+        'ì'..='ï' | 'ī' => 'i',
+        'ñ' | 'ń' | 'ň' => 'n',
+        'ò'..='ö' | 'ø' | 'ō' | 'ő' => 'o',
+        'ù'..='ü' | 'ū' | 'ů' | 'ű' => 'u',
+        'ý' | 'ÿ' => 'y',
+        'ś' | 'š' => 's',
+        'ź' | 'ż' | 'ž' => 'z',
+        'ł' => 'l',
+        other => other,
+    }
+}
+
 fn slug(name: &str) -> String {
     let words: Vec<String> = name
         .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
+        .chars()
+        .map(plain)
+        .collect::<String>()
+        .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_owned)
         .collect();
@@ -342,6 +364,12 @@ mod tests {
         let list = all.list().unwrap();
         assert_eq!(list.len(), 3);
         assert_eq!(list[0].id, b.id);
+    }
+
+    #[test]
+    fn folders_have_no_accents() {
+        assert_eq!(slug("Mansão do João (cópia)"), "mansao-do-joao-copia");
+        assert_eq!(slug("Мир"), "instancia");
     }
 
     #[test]

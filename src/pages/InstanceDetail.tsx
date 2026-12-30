@@ -20,11 +20,13 @@ import {
 import { Landscapes } from "../CreateInstance";
 import { Performance, levels } from "../Performance";
 import { PlaceList } from "../Places";
+import { loaderNames } from "../names";
+import { Migrate } from "../Migrate";
 import { SharedPack } from "../SharedPack";
 import { ShortcutDialog } from "../Shortcut";
 import { ShareInstance } from "../ShareInstance";
 import { Problems } from "../Problems";
-import { levelGlyphs } from "../glyphs";
+import { levelGlyphs, loaderGlyphs } from "../glyphs";
 import { biomeFor } from "../scene";
 import { Button, Dialog, MemoryCard, PickCard, Tabs, TextField } from "../ui";
 import type { Run } from "../useLauncher";
@@ -189,6 +191,7 @@ export function InstanceDetail(props: {
   const [tab, setTab] = useState<(typeof tabs)[number]["value"]>("content");
   const [copying, setCopying] = useState(false);
   const [tuning, setTuning] = useState(false);
+  const [moving, setMoving] = useState(false);
   const busy = instance.id in data.status || copying;
   const error = data.errors[instance.id];
 
@@ -247,6 +250,18 @@ export function InstanceDetail(props: {
                 {instance.performance ? "Alterar perfil" : "Escolher perfil"}
               </Button>
             </section>
+            <section className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-line bg-card p-4">
+              <span className="text-accent">{loaderGlyphs[instance.loader?.kind ?? ""]}</span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[15px]">Versão do jogo</h2>
+                <p className="text-[13px] text-muted">
+                  {`Minecraft ${instance.version}${instance.loader ? `, ${loaderNames[instance.loader.kind]} ${instance.loader.version}` : ""}`}
+                </p>
+              </div>
+              <Button disabled={busy} onClick={() => setMoving(true)}>
+                Trocar versão
+              </Button>
+            </section>
             <Settings
               key={`${instance.memory_mb} ${instance.jvm_args.join(" ")} ${instance.name}`}
               instance={instance}
@@ -283,6 +298,14 @@ export function InstanceDetail(props: {
         {tab === "log" && <Log id={instance.id} />}
       </div>
 
+      {moving && (
+        <Migrate
+          instance={instance}
+          progress={props.progress}
+          onClose={() => setMoving(false)}
+          onCreated={props.onOpen}
+        />
+      )}
       {tuning && (
         <Performance
           instance={instance}

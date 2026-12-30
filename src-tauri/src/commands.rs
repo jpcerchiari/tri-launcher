@@ -5,7 +5,7 @@ use launcher_core::{
     bedrock::{self, Bedrock, Imported},
     config::GameConfig,
     content::{
-        Changes, Code, Entry, Level, Outcome, Pending, Plan, Preview, Shared,
+        Changes, Code, Entry, Level, Migration, Outcome, Pending, Plan, Preview, Shared,
         State as ContentState, Update as ContentUpdate,
     },
     crash::{Fix, Problem},
@@ -830,6 +830,38 @@ pub async fn duplicate_instance(
         let released = state.content.release(&copy.id, &direct).await;
         released.map_err(text)?;
     }
+    games::changed(&app);
+    Ok(copy.id)
+}
+
+/// O que aconteceria com a instância em outra versão do Minecraft.
+#[tauri::command]
+pub async fn migration(
+    state: State<'_, AppState>,
+    id: String,
+    minecraft: String,
+) -> Reply<Migration> {
+    let found = state.content.migration(&id, &minecraft).await;
+    found.map_err(text)
+}
+
+/// Cria uma cópia em outra versão do Minecraft.
+#[tauri::command]
+pub async fn migrate_instance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    minecraft: String,
+    biome: String,
+) -> Reply<String> {
+    let _reservation = reserve(&app, &id)?;
+    let send = games::reporter(&app, &id);
+    let report = |progress| send("content", progress);
+    let copy = state.content.migrate(&id, &minecraft, &report).await;
+    let mut copy = copy.map_err(text)?;
+    // A paisagem sorteada depende do ID, que é outro.
+    copy.biome = Some(biome);
+    state.instances.save(&copy).map_err(text)?;
     games::changed(&app);
     Ok(copy.id)
 }

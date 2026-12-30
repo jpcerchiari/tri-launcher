@@ -5,6 +5,7 @@ O launcher mostra estes textos depois de uma atualização, e o release do GitHu
 ## 1.2.0
 
 - **Atalhos diretos:** abra uma instância, um mundo ou um servidor pelo menu do sistema ou por uma tecla.
+- **Troca de versão:** leve uma instância para um Minecraft mais novo em uma cópia, sabendo antes quais mods são compatíveis.
 - **Histórico do modpack compartilhado:** veja o que cada alteração adicionou, atualizou ou removeu.
 - **Novidades:** cada atualização do launcher agora mostra o que mudou.
 

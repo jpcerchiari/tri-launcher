@@ -60,6 +60,12 @@ retransmissor público do [iroh](https://www.iroh.computer), então os participa
 outros. O retransmissor vê os IPs, mas não o conteúdo. Mods de fora do Modrinth só são instalados com a
 aprovação de cada um. Configurações dos mods não são compartilhadas.
 
+## Trocar a versão do Minecraft
+
+"Trocar versão", nas configurações da instância, cria uma cópia em um Minecraft mais novo. Antes, a
+tela mostra quais mods têm versão compatível; os outros entram desativados. A instância original não
+muda, porque um mundo aberto em uma versão mais nova não volta para a antiga.
+
 ## Atalhos diretos
 
 "Criar atalho", nas configurações da instância, e "Atalho", em cada mundo ou servidor, abrem o jogo sem

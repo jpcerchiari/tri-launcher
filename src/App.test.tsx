@@ -535,7 +535,9 @@ test("mostra as novidades uma vez depois de atualizar", async () => {
   const dialog = await screen.findByRole("dialog", { name: "Novidades da versão 1.2.0" });
   expect(within(dialog).getByText("Atalhos diretos")).toBeTruthy();
   expect(within(dialog).queryByText("Modpack compartilhado")).toBeNull();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
+  const done = within(dialog).getByRole("button", { name: "Continuar" });
+  expect(document.activeElement).toBe(done);
+  fireEvent.click(done);
   await vi.waitFor(() => expect(api.seenNews).toHaveBeenCalled());
   cleanup();
   vi.mocked(api.snapshot).mockResolvedValue({
@@ -595,6 +597,46 @@ test("cria atalhos e mostra o que o modpack compartilhado mudou", async () => {
   const target = { instance: "mundo", join: null, name: null };
   expect(api.setShortcut).toHaveBeenCalledWith(target, true);
   expect(await screen.findByRole("button", { name: "Remover do menu" })).toBeTruthy();
+});
+
+test("leva a instância para outra versão do Minecraft", async () => {
+  vi.mocked(api.versions).mockResolvedValue({
+    versions: [
+      { id: "1.12.2", type: "release" },
+      { id: "17w31a", type: "snapshot" },
+      { id: "1.9.4", type: "release" },
+      { id: "1.8.9", type: "release" },
+      { id: "1.7.10", type: "release" },
+    ],
+  });
+  vi.mocked(api.migration).mockImplementation(async (_, minecraft) => ({
+    loader: null,
+    loader_missing: minecraft === "1.9.4",
+    pack: null,
+    items: [
+      { title: "Lithium", kind: "mod", from: "1", to: "2" },
+      { title: "Caseiro", kind: "mod", from: "", to: null },
+    ],
+  }));
+  vi.mocked(api.migrateInstance).mockResolvedValue("mundo");
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Gerenciar" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Configurações" }));
+  fireEvent.click(screen.getByRole("button", { name: "Trocar versão" }));
+  expect(await screen.findByText("Caseiro")).toBeTruthy();
+  expect(screen.getByText("Sem versão compatível")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "1.7.10" })).toBeNull();
+  const create = () => screen.getByRole("button", { name: "Criar cópia" });
+  fireEvent.click(screen.getByRole("button", { name: "1.9.4" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Forge ainda não está");
+  expect((create() as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "1.12.2" }));
+  await screen.findByText("Caseiro");
+  fireEvent.click(create());
+  await vi.waitFor(() =>
+    expect(api.migrateInstance).toHaveBeenCalledWith("mundo", "1.12.2", expect.any(String)),
+  );
 });
 
 test("mostra os prints e usa um como fundo", async () => {

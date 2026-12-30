@@ -189,7 +189,12 @@ pub async fn launch(
         let (source, target) = (source.clone(), game_dir.join("resources"));
         blocking(move || copy_tree(&source, &target)).await?;
     }
-    Command::from(outside::command(&installed.java))
+    let mut command = Command::from(outside::command(&installed.java));
+    if !utf8_system() {
+        // Sem isso, o Java não abre pastas com acentos.
+        command.env("LC_ALL", "C.UTF-8");
+    }
+    command
         .args(arguments(installed, paths, session, options))
         .current_dir(game_dir)
         .stdin(Stdio::null())
@@ -197,6 +202,17 @@ pub async fn launch(
         .stderr(Stdio::piped())
         .spawn()
         .at(&installed.java)
+}
+
+/// Se o sistema usa UTF-8, pela primeira variável que o define.
+fn utf8_system() -> bool {
+    ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+        .is_some_and(|value| {
+            let value = value.to_lowercase();
+            value.contains("utf-8") || value.contains("utf8")
+        })
 }
 
 pub(crate) fn in_path(program: &str) -> bool {

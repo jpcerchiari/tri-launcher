@@ -102,6 +102,22 @@ export interface Instance {
 
 export type Level = "quality" | "balanced" | "fast";
 
+/** O que aconteceria com a instância em outra versão do Minecraft. */
+export interface Migration {
+  loader: Loader | null;
+  loader_missing: boolean;
+  /** Sem `to`, o modpack não existe para ela. */
+  pack: { title: string; from: string; to: string | null } | null;
+  /** Mods sem `to` entram desativados. */
+  items: { title: string; kind: ProjectType; from: string; to: string | null }[];
+}
+
+export const migration = (id: string, minecraft: string) =>
+  invoke<Migration>("migration", { id, minecraft });
+/** Cria a cópia e devolve o ID dela. */
+export const migrateInstance = (id: string, minecraft: string, biome: string) =>
+  invoke<string>("migrate_instance", { id, minecraft, biome });
+
 export interface PerformancePlan {
   /** Loader que será instalado junto. */
   loader: Loader | null;

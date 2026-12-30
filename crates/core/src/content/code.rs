@@ -192,7 +192,7 @@ impl Content {
     }
 
     /// Conteúdo que o modpack traz dentro do próprio arquivo.
-    async fn loose_files(&self, pack: &Pack) -> Result<Vec<(String, String)>> {
+    pub(super) async fn loose_files(&self, pack: &Pack) -> Result<Vec<(String, String)>> {
         let job = self.job(&self.api.version(&pack.version).await?)?;
         let archive = job.path.clone();
         self.downloader.all(&[job], Check::Size, &|_| {}).await?;

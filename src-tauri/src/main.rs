@@ -168,6 +168,8 @@ fn main() {
             commands::create_instance,
             commands::update_instance,
             commands::duplicate_instance,
+            commands::migration,
+            commands::migrate_instance,
             commands::delete_instance,
             commands::open_instance_folder,
             commands::search,

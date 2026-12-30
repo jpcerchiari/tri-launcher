@@ -77,6 +77,9 @@ computador; a versão web não oferece o socket local.
 - **Os participantes não veem o IP uns dos outros.** O modpack usa uma segunda conexão do iroh, sem sockets próprios, que só fala pelos retransmissores públicos. Ela tem uma chave diferente da de amigos, para uma identidade não levar à outra. "Jogar com amigos" continua com conexão direta, por causa da latência, e nele o IP aparece.
 - **As novidades ficam em `NOVIDADES.md`.** O launcher as traz embutidas e mostra, uma vez, as de cada versão posterior à última aberta. O release do GitHub usa o mesmo texto. Uma versão nova precisa de uma seção no arquivo.
 - **Atalhos são o próprio launcher com `--play`.** A entrada do menu guarda o destino em uma chave própria, para ser refeita quando o AppImage muda de lugar ou a instância muda de nome.
+- **Trocar de Minecraft cria uma cópia.** Tudo é baixado antes de a cópia existir, e o histórico dela começa vazio. As versões dos mods vêm de uma consulta só ao Modrinth; só as de teste são conferidas uma a uma, para preferir uma estável.
+- **As pastas das instâncias não têm acentos.** O Java não as abre quando o sistema não usa UTF-8. Para as antigas, o jogo recebe `LC_ALL=C.UTF-8` nesse caso.
+- **O workflow de release não pode mudar durante uma publicação.** O GitHub recusa o release se o commit tiver um workflow diferente do da main.
 - **Itens de um modpack são fixos.** Eles só mudam com o próprio modpack, inclusive nas correções sugeridas depois de um erro.
 
 ## Teste sem conta

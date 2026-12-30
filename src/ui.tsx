@@ -58,7 +58,10 @@ export function Dialog(props: {
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
-  useEffect(() => ref.current?.showModal(), []);
+  useEffect(() => {
+    ref.current?.showModal();
+    ref.current?.querySelector<HTMLElement>("[data-done]")?.focus();
+  }, []);
   return (
     <dialog
       ref={ref}
@@ -93,13 +96,7 @@ export function Dialog(props: {
 
 /** Botão que fecha um diálogo de leitura. Recebe o foco no lugar da lista. */
 export function DoneButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.querySelector("button")?.focus(), []);
-  return (
-    <div ref={box}>
-      <Button variant="primary" className="h-11 w-full text-[14px]" {...props} />
-    </div>
-  );
+  return <Button data-done variant="primary" className="h-11 w-full text-[14px]" {...props} />;
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {

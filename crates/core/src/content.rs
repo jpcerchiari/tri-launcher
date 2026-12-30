@@ -32,6 +32,7 @@ mod changes;
 mod code;
 mod friend;
 mod live;
+mod migrate;
 pub mod performance;
 mod share;
 mod shared;
@@ -41,6 +42,7 @@ pub use code::{Code, Preview};
 pub(crate) use code::{MAX_CODE, sealed, unsealed};
 pub use friend::{Choice, Entry, print_of};
 pub use live::{Outcome, Pending, Queued};
+pub use migrate::Migration;
 pub use performance::{Level, Plan};
 pub use share::Shared;
 

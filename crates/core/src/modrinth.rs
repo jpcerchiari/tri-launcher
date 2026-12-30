@@ -280,8 +280,24 @@ impl Modrinth {
         kind: ProjectType,
         target: &Target,
     ) -> Result<HashSet<String>> {
+        let found = self.latest(hashes, kind, target).await?;
+        Ok(found
+            .into_iter()
+            .filter(|(hash, latest)| latest.files.iter().all(|file| file.hashes.sha1 != *hash))
+            .map(|(hash, _)| hash)
+            .collect())
+    }
+
+    /// Versão mais nova do projeto de cada arquivo que serve no destino. Pode
+    /// ser uma de teste; sem nenhuma, o arquivo falta.
+    pub async fn latest(
+        &self,
+        hashes: &[String],
+        kind: ProjectType,
+        target: &Target,
+    ) -> Result<HashMap<String, ProjectVersion>> {
         if hashes.is_empty() {
-            return Ok(HashSet::new());
+            return Ok(HashMap::new());
         }
         let mut query = json!({
             "hashes": hashes,
@@ -301,11 +317,7 @@ impl Modrinth {
             .error_for_status()?
             .json()
             .await?;
-        Ok(found
-            .into_iter()
-            .filter(|(hash, latest)| latest.files.iter().all(|file| file.hashes.sha1 != *hash))
-            .map(|(hash, _)| hash)
-            .collect())
+        Ok(found)
     }
 
     /// Versão mais nova que serve, preferindo as estáveis.
