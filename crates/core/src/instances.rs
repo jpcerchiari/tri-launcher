@@ -77,6 +77,10 @@ impl Instances {
         Self { root: root.into() }
     }
 
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn dir(&self, id: &str) -> Result<PathBuf> {
         safe_join(&self.root, id)
     }

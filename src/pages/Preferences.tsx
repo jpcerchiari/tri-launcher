@@ -15,6 +15,7 @@ import { Scene } from "../Scene";
 import { sections } from "../scene";
 import { News } from "../News";
 import { KeyLines } from "../Shortcut";
+import { Storage } from "../Storage";
 import { Button, Choice } from "../ui";
 import type { Run } from "../useLauncher";
 import { playSound } from "../sounds";
@@ -149,6 +150,25 @@ function Version({ data, run }: { data: Snapshot; run: Run }) {
   );
 }
 
+function Space({ data }: { data: Snapshot }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="mb-9">
+      <h2 className="mb-3 text-[17px]">Armazenamento</h2>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-card p-4">
+        <div>
+          <p className="text-[14px] font-bold">Espaço em disco</p>
+          <p className="text-[13px] text-muted">
+            Uso de cada instância e limpeza de versões que nenhuma usa
+          </p>
+        </div>
+        <Button onClick={() => setOpen(true)}>Ver uso</Button>
+      </div>
+      {open && <Storage data={data} onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
 function Switch(props: {
   label: string;
   hint: string;
@@ -208,6 +228,7 @@ export function Preferences(props: {
         </section>
         {props.data.overlay && <OverlayShortcut command={props.data.overlay} />}
         <Version data={props.data} run={props.run} />
+        <Space data={props.data} />
         <div className="grid items-start gap-x-4 gap-y-9 md:grid-cols-2">
           <section>
             <h2 className="mb-3 text-[17px]">Geral</h2>

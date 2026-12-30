@@ -599,6 +599,29 @@ test("cria atalhos e mostra o que o modpack compartilhado mudou", async () => {
   expect(await screen.findByRole("button", { name: "Remover do menu" })).toBeTruthy();
 });
 
+test("mostra o espaço usado e libera o que não tem uso", async () => {
+  const instances = {
+    mundo: { worlds: 3e9, mods: 5e8, packs: 0, screenshots: 0, other: 0 },
+  };
+  const unused = { versions: 1e9, java: 2e8, mods: 0 };
+  vi.mocked(api.spaceUsage).mockResolvedValue({ instances, game: 1e9, unused });
+  vi.mocked(api.cleanSpace).mockResolvedValue({
+    instances,
+    game: 1e9,
+    unused: { versions: 0, java: 0, mods: 0 },
+  });
+  vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, instances: [instance] });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Preferências" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ver uso" }));
+  expect(await screen.findByText("5,7 GB")).toBeTruthy();
+  expect(screen.getByText("Mundos: 3 GB, Mods: 500 MB")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Liberar 1,2 GB" }));
+  expect(await screen.findByText("1,2 GB liberados.")).toBeTruthy();
+  const done = screen.getByRole("button", { name: "Nada a limpar" }) as HTMLButtonElement;
+  expect(done.disabled).toBe(true);
+});
+
 test("oculta o IP na conexão com os amigos", async () => {
   vi.mocked(api.setHideIp).mockResolvedValue();
   const friends = { ...snapshot.friends, enabled: true, code: "tri-meu" };

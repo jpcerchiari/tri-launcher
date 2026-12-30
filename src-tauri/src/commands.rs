@@ -19,6 +19,7 @@ use launcher_core::{
     screenshots::{self, Shot},
     settings::{Settings, Theme},
     skins::Skin,
+    space::{self, Usage},
     version::Manifest,
     wardrobe::{Outfit, data_url},
 };
@@ -581,6 +582,40 @@ pub async fn show_launcher(app: AppHandle) -> Reply<()> {
     window::show(&app).map_err(text)?;
     overlay::close(&app);
     Ok(())
+}
+
+/// Mede o espaço, depois de limpar o que nenhuma instância usa, se pedido.
+async fn space(app: AppHandle, clean: bool) -> Reply<Usage> {
+    let reserved = if clean {
+        let state = app.state::<AppState>();
+        let instances = state.instances.list().map_err(text)?;
+        // Nenhum jogo pode abrir ou baixar arquivos no meio da limpeza.
+        let all = instances.iter().map(|one| reserve(&app, &one.id));
+        all.collect::<Reply<Vec<_>>>()?
+    } else {
+        Vec::new()
+    };
+    let work = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let config_dir = app.path().app_config_dir().map_err(text)?;
+        if clean {
+            space::clean(&state.paths, &state.instances, &config_dir).map_err(text)?;
+        }
+        space::measure(&state.paths, &state.instances, &config_dir).map_err(text)
+    });
+    let usage = work.await.map_err(text)?;
+    drop(reserved);
+    usage
+}
+
+#[tauri::command]
+pub async fn space_usage(app: AppHandle) -> Reply<Usage> {
+    space(app, false).await
+}
+
+#[tauri::command]
+pub async fn clean_space(app: AppHandle) -> Reply<Usage> {
+    space(app, true).await
 }
 
 /// Usa a conexão que não revela o IP aos amigos.

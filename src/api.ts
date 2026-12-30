@@ -516,6 +516,26 @@ export const setBiome = (id: string, biome: string) =>
 export const closeOverlay = () => invoke<void>("close_overlay");
 export const showLauncher = () => invoke<void>("show_launcher");
 export const setFriends = (enabled: boolean) => invoke<void>("set_friends", { enabled });
+/** Bytes de cada parte de uma instância. */
+export interface SpaceParts {
+  worlds: number;
+  mods: number;
+  packs: number;
+  screenshots: number;
+  other: number;
+}
+
+export interface SpaceUsage {
+  instances: Record<string, SpaceParts>;
+  /** Jogo, loaders e Java em uso. */
+  game: number;
+  /** O que a limpeza libera. */
+  unused: { versions: number; java: number; mods: number };
+}
+
+export const spaceUsage = () => invoke<SpaceUsage>("space_usage");
+/** Apaga o que nenhuma instância usa e mede de novo. */
+export const cleanSpace = () => invoke<SpaceUsage>("clean_space");
 export const setHideIp = (hide: boolean) => invoke<void>("set_hide_ip", { hide });
 export const addFriend = (code: string) => invoke<void>("add_friend", { code });
 export const acceptFriend = (id: string) => invoke<void>("accept_friend", { id });

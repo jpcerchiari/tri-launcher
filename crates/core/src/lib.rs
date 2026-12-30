@@ -27,6 +27,7 @@ pub mod runtime;
 pub mod screenshots;
 pub mod settings;
 pub mod skins;
+pub mod space;
 pub mod update;
 pub mod version;
 pub mod wardrobe;

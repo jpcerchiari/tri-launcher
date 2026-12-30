@@ -234,6 +234,8 @@ fn main() {
             commands::check_update,
             commands::set_friends,
             commands::set_hide_ip,
+            commands::space_usage,
+            commands::clean_space,
             commands::add_friend,
             commands::accept_friend,
             commands::remove_friend,

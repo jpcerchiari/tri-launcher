@@ -204,6 +204,10 @@ pub struct Overlay {
 }
 
 impl Overlay {
+    pub(crate) fn libraries(&self) -> &[Library] {
+        &self.libraries
+    }
+
     pub fn apply(self, base: &mut Version, id: String) {
         base.id = id;
         base.main_class = self.main_class;

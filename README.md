@@ -60,6 +60,12 @@ retransmissor público do [iroh](https://www.iroh.computer), então os participa
 outros. O retransmissor vê os IPs, mas não o conteúdo. Mods de fora do Modrinth só são instalados com a
 aprovação de cada um. Configurações dos mods não são compartilhadas.
 
+## Armazenamento
+
+Em "Preferências", "Ver uso" mostra quanto cada instância ocupa e apaga versões do jogo, Java e mods
+que nenhuma instância usa. Versões às quais uma instância ainda pode voltar são mantidas. Mundos,
+capturas e mods instalados não são apagados.
+
 ## Encontrar o mod com problema
 
 Quando o jogo não abre e o log não diz por quê, "Ver soluções" oferece "Encontrar o mod com
